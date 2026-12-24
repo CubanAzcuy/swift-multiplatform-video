@@ -28,7 +28,7 @@ private final class FakeMpv: MpvClient {
     func frame() -> VideoFrame? { nil }
     func shutdown() { shutdowns += 1 }
     /// The commands since the last call.
-    func take() -> [[String]] { defer { commands = []; replies = [] }; return commands }
+    func sent() -> [[String]] { defer { commands = []; replies = [] }; return commands }
 }
 
 final class MpvEventTests: XCTestCase {
@@ -56,10 +56,10 @@ final class MpvEventTests: XCTestCase {
 
     func testOpenTellsMpvEverythingAndLoadfileLast() {
         make()
-        engine.open(MediaSource("asset:a.mkv", headers: ["B": "2\r\nEvil: 1", "A": "x, y"], title: "A", startPositionMs: 4_500))
+        engine.open(MediaSource("asset:a.mkv", headers: ["B": "2\r\nEvil: 1", "A": "x, y"], startPositionMs: 4_500, title: "A"))
         XCTAssertEqual(mpv.replies.last, 1)
         XCTAssertEqual(mpv.replies.dropLast().filter { $0 != 0 }, [])
-        XCTAssertEqual(mpv.take(), [
+        XCTAssertEqual(mpv.sent(), [
             ["change-list", "http-header-fields", "clr", ""],
             ["change-list", "http-header-fields", "append", "A: x, y"],
             ["change-list", "http-header-fields", "append", "B: 2Evil: 1"],
@@ -97,10 +97,10 @@ final class MpvEventTests: XCTestCase {
         make()
         play()
         property("eof-reached", .flag(true))
-        _ = mpv.take()
+        _ = mpv.sent()
         engine.play()
         XCTAssertEqual(mpv.replies, [MpvSession.seekReply, 0])
-        XCTAssertEqual(mpv.take(), [["seek", "0.0", "absolute+exact"], ["set", "pause", "no"]])
+        XCTAssertEqual(mpv.sent(), [["seek", "0.0", "absolute+exact"], ["set", "pause", "no"]])
     }
 
     func testSeekHoldsThePlaceUntilMpvIsThere() {
@@ -129,24 +129,24 @@ final class MpvEventTests: XCTestCase {
     func testASeekBeforeTheFileIsReadWaits() {
         make()
         engine.open(MediaSource("/a.mkv"))
-        _ = mpv.take()
+        _ = mpv.sent()
         engine.seek(toMs: 3_000)
-        XCTAssertEqual(mpv.take(), [])
+        XCTAssertEqual(mpv.sent(), [])
         send(.loadReply(generation: 1, entry: 1, error: nil), .startFile(entry: 1), .fileLoaded)
-        XCTAssertEqual(mpv.take(), [["seek", "3.0", "absolute+exact"]])
+        XCTAssertEqual(mpv.sent(), [["seek", "3.0", "absolute+exact"]])
     }
 
     func testSubtitleFilesAreAddedOnceTheFileIsRead() {
         make()
         engine.open(MediaSource("/a.mkv", subtitles: [SubtitleFile("asset:b.srt", mimeType: "application/x-subrip", language: "en", label: "B")]))
-        _ = mpv.take()
+        _ = mpv.sent()
         // The answer to loadfile may come after the file is read.
         send(.startFile(entry: 4), .fileLoaded)
-        XCTAssertEqual(mpv.take(), [])
+        XCTAssertEqual(mpv.sent(), [])
         send(.loadReply(generation: 1, entry: 4, error: nil))
-        XCTAssertEqual(mpv.take(), [["sub-add", "/app/assets/b.srt", "auto", "B", "en"]])
+        XCTAssertEqual(mpv.sent(), [["sub-add", "/app/assets/b.srt", "auto", "B", "en"]])
         send(.loadReply(generation: 1, entry: 4, error: nil))
-        XCTAssertEqual(mpv.take(), [])
+        XCTAssertEqual(mpv.sent(), [])
     }
 
     func testEventsOfTheFileBeforeChangeNothing() {
@@ -183,18 +183,18 @@ final class MpvEventTests: XCTestCase {
                      MpvTrack(kind: .subtitle, id: 1, language: "eng", codec: "subrip", selected: selected == 1),
                      MpvTrack(kind: .subtitle, id: 2, codec: "hdmv_pgs_subtitle", selected: selected == 2)])
         }
-        _ = mpv.take()
+        _ = mpv.sent()
         property("track-list", tracks(nil))
         XCTAssertEqual(snapshot.tracks.map(\.label), ["Low", "eng", "Track 2"])
-        XCTAssertEqual(mpv.take(), [["set", "sub-visibility", "no"]])
+        XCTAssertEqual(mpv.sent(), [["set", "sub-visibility", "no"]])
         property("track-list", tracks(1)); property("sub-text", .string("Hello"))
         XCTAssertEqual(snapshot.cues.map(\.text), ["Hello"])
-        XCTAssertEqual(mpv.take(), [["set", "sub-visibility", "no"]])
+        XCTAssertEqual(mpv.sent(), [["set", "sub-visibility", "no"]])
         property("track-list", tracks(2))
         XCTAssertEqual(snapshot.cues, [], "mpv draws pictures itself")
-        XCTAssertEqual(mpv.take(), [["set", "sub-visibility", "yes"]])
+        XCTAssertEqual(mpv.sent(), [["set", "sub-visibility", "yes"]])
         engine.selectTrack(.subtitle, id: nil); engine.selectTrack(.audio, id: "2")
-        XCTAssertEqual(mpv.take(), [["set", "sid", "no"], ["set", "aid", "2"]])
+        XCTAssertEqual(mpv.sent(), [["set", "sid", "no"], ["set", "aid", "2"]])
     }
 
     func testManyEventsAreOnePostToTheMainThread() {
