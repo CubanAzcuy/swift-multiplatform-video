@@ -21,6 +21,12 @@ let package = Package(
     swiftLanguageModes: [.v5]
 )
 
+// libmpv, the player on Linux, from the system (`apt install libmpv-dev`).
+#if os(Linux)
+package.targets.append(.systemLibrary(name: "CMpv", pkgConfig: "mpv", providers: [.apt(["libmpv-dev"])]))
+package.targets[0].dependencies.append(.target(name: "CMpv", condition: .when(platforms: [.linux])))
+#endif
+
 // AetherEngine, unmodified and by version (LGPL-3.0): the player on iPhone, iPad and Apple TV. Its FFmpeg binaries have no
 // Mac Catalyst slice, so Catalyst plays with AVPlayer. A Linux host neither fetches nor builds it.
 #if os(macOS)
