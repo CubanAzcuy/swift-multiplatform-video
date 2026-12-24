@@ -171,7 +171,7 @@ final class MpvTests: XCTestCase {
     }
 
     func testTwoHundredRandomOpensLeakNothing() {
-        wait("the other tests' players are gone") { MpvCore.alive == 0 }
+        wait("the other tests' players are gone") { MpvLibrary.alive == 0 }
         let files = ["h264.mkv", "hevc.mkv", "av1.mkv", "clip.mp4", "missing.mp4"].map { $0 == "missing.mp4" ? "/no/such.mp4" : media($0) }
         var rng = SystemRandomNumberGenerator()
         var e = player(), early = 0.0
@@ -184,7 +184,7 @@ final class MpvTests: XCTestCase {
         playing(e, MediaSource(media("clip.mp4")))
         XCTAssertGreaterThan(e.snapshot.value.durationMs, 10_000, "the last file's, not an earlier one's")
         e.release()
-        wait("every mpv is destroyed: \(MpvCore.alive)") { MpvCore.alive == 0 }
+        wait("every mpv is destroyed: \(MpvLibrary.alive)") { MpvLibrary.alive == 0 }
         let late = residentMegabytes()
         print("memory after 50 opens \(early) MB, after 200 \(late) MB")
         XCTAssertLessThan(late - early, 120)
@@ -199,7 +199,7 @@ final class MpvTests: XCTestCase {
         wait("the third takes its player") { c.player.value?.snapshot.value.state == .playing }
         XCTAssertEqual(pool.created, 2)
         pool.release()
-        wait("all destroyed: \(MpvCore.alive)") { MpvCore.alive == 0 }
+        wait("all destroyed: \(MpvLibrary.alive)") { MpvLibrary.alive == 0 }
     }
 
     /// The surface in a composition, drawn by Skia. The picture goes to VIDEO_SHOT, to be looked at.
