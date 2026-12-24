@@ -12,10 +12,12 @@ let package = Package(
     // 17.4 and 14.4 are AetherEngine's.
     platforms: [.iOS("17.4"), .tvOS("17.4"), .macCatalyst("17.4"), .macOS("14.4")],
     products: [.library(name: "SwiftMultiplatformVideo", targets: ["SwiftMultiplatformVideo"])],
-    dependencies: [library("swift-multiplatform")],
+    dependencies: [library("swift-multiplatform"), library("swift-multiplatform-player")],
     targets: [
         .target(name: "SwiftMultiplatformVideo", dependencies: [
             core("SwiftMultiplatform"), core("SwiftMultiplatformRuntime"),
+            // For its Kotlin half with Media3, which both players use.
+            .product(name: "SwiftMultiplatformPlayer", package: "swift-multiplatform-player", condition: .when(platforms: [.android])),
         ]),
         .testTarget(name: "SwiftMultiplatformVideoTests", dependencies: ["SwiftMultiplatformVideo", core("SwiftMultiplatform"), core("SwiftMultiplatformRuntime")],
                     resources: [.copy("Media")]),
