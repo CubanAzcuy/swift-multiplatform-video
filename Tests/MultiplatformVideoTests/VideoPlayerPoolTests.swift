@@ -1,0 +1,72 @@
+import MetalComposeRuntime
+import XCTest
+@testable import MultiplatformVideo
+
+private final class FakeEngine: VideoPlayerEngine {
+    let snapshot = mutableStateOf(PlaybackSnapshot())
+    var log: [String] = []
+    func open(_ s: MediaSource) { log.append("open \(s.url)") }
+    func play() { log.append("play") }
+    func pause() { log.append("pause") }
+    func seek(toMs: Int64) {}
+    func setSpeed(_ speed: Float) {}
+    func setMuted(_ muted: Bool) {}
+    func selectTrack(_ kind: TrackKind, id: String?) {}
+    func release() { log.append("release") }
+}
+
+@MainActor final class VideoPlayerPoolTests: XCTestCase {
+    private var made: [FakeEngine] = []
+    private func pool(_ limit: Int) -> VideoPlayerPool { made = []; return VideoPlayerPool(limit: limit) { let e = FakeEngine(); self.made.append(e); return e } }
+    private func number(_ t: VideoPlayerPool.Ticket) -> Int? { t.player.value.flatMap { p in made.firstIndex { $0 === p } } }
+
+    func testAHandOverMakesNoPlayerAndOpensTheNextVideo() {
+        let p = pool(4), a = p.take(MediaSource("a"))
+        p.giveBack(a)
+        let b = p.take(MediaSource("b"))
+        XCTAssertEqual(number(b), 0); XCTAssertEqual(made.count, 1); XCTAssertEqual(made[0].log, ["open a", "open b"]); XCTAssertEqual(p.live.value, 1)
+    }
+    func testAVideoThatComesBackGoesOnWithItsOwnPlayer() {
+        let p = pool(4), a = p.take(MediaSource("a")), b = p.take(MediaSource("b"))
+        p.giveBack(a); p.giveBack(b)
+        XCTAssertEqual(number(p.take(MediaSource("b"))), 1)
+        XCTAssertEqual(made[1].log, ["open b", "play"])
+    }
+    func testRowsOverTheLimitWaitAndTheLastOneComesFirst() {
+        let p = pool(2), rows = ["a", "b", "c", "d"].map { p.take(MediaSource($0)) }
+        XCTAssertEqual(rows.map { number($0) != nil }, [true, true, false, false])
+        p.giveBack(rows[0])
+        XCTAssertEqual(number(rows[3]), 0); XCTAssertNil(number(rows[2]))
+        p.giveBack(rows[1])
+        XCTAssertEqual(number(rows[2]), 1); XCTAssertEqual(made.count, 2); XCTAssertEqual(p.live.value, 2)
+    }
+    func testAWaitingRowThatLeavesGetsNone() {
+        let p = pool(1), a = p.take(MediaSource("a")), b = p.take(MediaSource("b"))
+        p.giveBack(b); p.giveBack(a)
+        XCTAssertNil(number(b)); XCTAssertEqual(p.live.value, 0)
+    }
+    func testAPlayerNobodyTakesIsPausedAndOneInUseIsNot() async throws {
+        let p = pool(2), a = p.take(MediaSource("a")), b = p.take(MediaSource("b"))
+        p.giveBack(a); p.giveBack(b)
+        let again = p.take(MediaSource("a"))
+        try await Task.sleep(nanoseconds: 1_400_000_000)
+        XCTAssertEqual(number(again), 0)
+        XCTAssertFalse(made[0].log.contains("pause")); XCTAssertEqual(made[1].log.last, "pause")
+    }
+    func testRandomScrollingNeverSharesOrLeaksAPlayer() {
+        var rng = SystemRandomNumberGenerator()
+        for _ in 0..<200 {
+            let limit = Int.random(in: 1...5, using: &rng), p = pool(limit)
+            var rows: [VideoPlayerPool.Ticket] = []
+            for _ in 0..<60 {
+                if rows.isEmpty || Bool.random(using: &rng) { rows.append(p.take(MediaSource("\(Int.random(in: 0..<6, using: &rng))"))) }
+                else { p.giveBack(rows.remove(at: Int.random(in: rows.indices, using: &rng))) }
+                let used = rows.compactMap { number($0) }
+                XCTAssertEqual(Set(used).count, used.count); XCTAssertEqual(used.count, min(limit, rows.count)); XCTAssertEqual(p.live.value, used.count)
+                XCTAssertLessThanOrEqual(made.count, limit)
+            }
+            p.release()
+            XCTAssertTrue(made.allSatisfy { $0.log.last == "release" })
+        }
+    }
+}

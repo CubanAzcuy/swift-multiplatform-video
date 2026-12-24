@@ -15,7 +15,7 @@
  */
 // Modified for MetalCompose: what an app asks of a player when it makes one.
 
-public struct PlayerOptions: Equatable, Sendable {
+public struct PlayerOptions: Hashable, Sendable {
     /// A media session: media keys, Assistant and the TV's "now playing" reach the player. On Apple the lock screen, Control Center,
     /// headphones and the Apple TV remote.
     public var mediaSession: Bool
@@ -24,7 +24,12 @@ public struct PlayerOptions: Equatable, Sendable {
     public var backgroundPlayback: Bool
     /// Leaving the app while it plays shrinks it to a corner. The activity needs `android:supportsPictureInPicture`.
     public var pictureInPicture: Bool
-    public init(mediaSession: Bool = false, backgroundPlayback: Bool = false, pictureInPicture: Bool = false) {
+    /// Starts again at the end.
+    public var loops: Bool
+    /// Starts without sound, and leaves another app's music alone until `setMuted(false)`.
+    public var muted: Bool
+    public init(mediaSession: Bool = false, backgroundPlayback: Bool = false, pictureInPicture: Bool = false, loops: Bool = false, muted: Bool = false) {
         self.mediaSession = mediaSession; self.backgroundPlayback = backgroundPlayback; self.pictureInPicture = pictureInPicture
+        self.loops = loops; self.muted = muted
     }
 }

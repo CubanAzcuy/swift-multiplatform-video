@@ -62,7 +62,8 @@ internal tailrec fun Context.activity(): Activity? = this as? Activity ?: (this 
  * One Swift player engine. As Media3's guide says, the ExoPlayer is made when the activity starts and released when it stops
  * (unless it plays in the background), and goes on from where it was. Main thread only.
  */
-class SwiftPlayer(private val context: Context, private val withSession: Boolean, private val background: Boolean, private val pip: Boolean) {
+class SwiftPlayer(private val context: Context, private val withSession: Boolean, private val background: Boolean, private val pip: Boolean,
+                  private val loops: Boolean, private var muted: Boolean) {
     interface Listener {
         fun onState(state: Int, playWhenReady: Boolean, position: Long, duration: Long, buffered: Long, speed: Float, width: Int, height: Int, fullScreen: Boolean, error: String)
         fun onTracks(tracks: String)
@@ -79,6 +80,7 @@ class SwiftPlayer(private val context: Context, private val withSession: Boolean
     // What a new ExoPlayer starts from.
     private var item: MediaItem? = null
     private var headers = mapOf<String, String>()
+    private var builtWith = mapOf<String, String>()
     private var position = 0L
     private var playWhenReady = true
     private var speed = 1f
@@ -124,10 +126,13 @@ class SwiftPlayer(private val context: Context, private val withSession: Boolean
         item = MediaItem.Builder().setUri(uri(url)).setMimeType(mimeType.ifEmpty { null }).setSubtitleConfigurations(extra)
             .setMediaMetadata(MediaMetadata.Builder().setTitle(title.ifEmpty { null }).build()).build()
         position = startMs; playWhenReady = true; selection = null
-        // The headers belong to the data source, so another address gets another player.
-        dispose()
         listener?.onTracks(""); listener?.onCue("")
-        build()
+        // The headers belong to the data source: with others it takes another player, and so does a session, which shows the title.
+        val p = player
+        if (p != null && !withSession && this.headers == builtWith) {
+            p.trackSelectionParameters = TrackSelectionParameters.DEFAULT
+            p.setMediaItem(item!!, position); p.playWhenReady = true; p.prepare()
+        } else { dispose(); build() }
     }
     private fun uri(s: String): Uri = when {
         s.startsWith("asset:") && !s.startsWith("asset://") -> Uri.parse("asset:///" + s.removePrefix("asset:"))
@@ -141,7 +146,9 @@ class SwiftPlayer(private val context: Context, private val withSession: Boolean
         val http = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(headers.isEmpty()).setDefaultRequestProperties(headers)
         val p = ExoPlayer.Builder(context).setMediaSourceFactory(DefaultMediaSourceFactory(DefaultDataSource.Factory(context, http))).build()
         // Audio focus, and a pause when the headphones are pulled out.
-        p.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
+        sound(p)
+        if (loops) p.repeatMode = Player.REPEAT_MODE_ONE
+        builtWith = headers
         p.setHandleAudioBecomingNoisy(true)
         if (background) p.setWakeMode(C.WAKE_MODE_NETWORK)
         p.addListener(events)
@@ -186,6 +193,12 @@ class SwiftPlayer(private val context: Context, private val withSession: Boolean
     }
     fun pause() { playWhenReady = false; player?.pause() }
     fun seekTo(ms: Long) { position = ms; player?.seekTo(ms); report() }
+    fun setMuted(muted: Boolean) { this.muted = muted; player?.let { sound(it) } }
+    /** Without sound it doesn't ask for the audio focus: another app's music, and other players here, go on. */
+    private fun sound(p: ExoPlayer) {
+        p.setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MOVIE).build(), !muted)
+        p.volume = if (muted) 0f else 1f
+    }
     fun setSpeed(speed: Float) { this.speed = speed; player?.setPlaybackSpeed(speed); report() }
 
     private fun report() {

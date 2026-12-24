@@ -27,7 +27,9 @@ public final class ExoPlayerEngine: VideoPlayerEngine {
 
     public init(context: JavaObject, options: PlayerOptions = PlayerOptions()) {
         self.options = options
-        player = JavaObject("dev.metalcompose.player.SwiftPlayer", .object(context), .bool(options.mediaSession), .bool(options.backgroundPlayback), .bool(options.pictureInPicture))
+        player = JavaObject("dev.metalcompose.player.SwiftPlayer", .object(context), .bool(options.mediaSession), .bool(options.backgroundPlayback), .bool(options.pictureInPicture),
+                            .bool(options.loops), .bool(options.muted))
+        snapshot.value.isMuted = options.muted
         guard let player else { snapshot.value.state = .failed("The app doesn't have the video library (composeplayer)."); return }
         if let l = JavaObject.listener("dev.metalcompose.player.SwiftPlayer$Listener", { [weak self] method, args in self?.event(method, args); return nil }) {
             player.call("setListener", .object(l))
@@ -59,6 +61,7 @@ public final class ExoPlayerEngine: VideoPlayerEngine {
     public func pause() { player?.call("pause") }
     public func seek(toMs: Int64) { player?.call("seekTo", .long(toMs)) }
     public func setSpeed(_ speed: Float) { player?.call("setSpeed", .float(speed)) }
+    public func setMuted(_ muted: Bool) { player?.call("setMuted", .bool(muted)); snapshot.value.isMuted = muted }
     public func selectTrack(_ kind: TrackKind, id: String?) { player?.call("selectTrack", .int(Int32(kind.rawValue)), id.map { .string($0) } ?? .null) }
     public var supportsPictureInPicture: Bool { options.pictureInPicture && player?.call("supportsPictureInPicture").bool == true }
     public func enterPictureInPicture() { player?.call("enterPictureInPicture") }
@@ -69,8 +72,18 @@ public final class ExoPlayerEngine: VideoPlayerEngine {
 /// A player that lives as long as the place in the composition that asks for it.
 public func rememberVideoPlayer(options: PlayerOptions = PlayerOptions(), file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> any VideoPlayerEngine {
     let context = LocalContext.current
-    let engine = remember(options.mediaSession, options.backgroundPlayback, options.pictureInPicture, file: file, line: line, column: column) { ExoPlayerEngine(context: context, options: options) }
+    let engine = remember(AnyHashable(options), file: file, line: line, column: column) { ExoPlayerEngine(context: context, options: options) }
     DisposableEffect(ObjectIdentifier(engine), file: file, line: line, column: column &+ 1) { return { engine.release() } }
     return engine
+}
+
+/// Players for the videos of a list, released with the place in the composition that asks for them. For rows that play by themselves:
+/// `PlayerOptions(loops: true, muted: true)`.
+public func rememberVideoPlayerPool(limit: Int = 6, options: PlayerOptions = PlayerOptions(loops: true, muted: true),
+                                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> VideoPlayerPool {
+    let context = LocalContext.current
+    let pool = remember(limit, AnyHashable(options), file: file, line: line, column: column) { VideoPlayerPool(limit: limit) { ExoPlayerEngine(context: context, options: options) } }
+    DisposableEffect(ObjectIdentifier(pool), file: file, line: line, column: column &+ 1) { return { pool.release() } }
+    return pool
 }
 #endif

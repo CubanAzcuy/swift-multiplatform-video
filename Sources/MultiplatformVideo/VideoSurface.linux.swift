@@ -31,11 +31,21 @@ private final class UnavailablePlayer: VideoPlayerEngine {
     func pause() {}
     func seek(toMs: Int64) {}
     func setSpeed(_ speed: Float) {}
+    func setMuted(_ muted: Bool) {}
     func selectTrack(_ kind: TrackKind, id: String?) {}
     func release() {}
 }
 public func rememberVideoPlayer(options: PlayerOptions = PlayerOptions(), file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> any VideoPlayerEngine {
     remember(file: file, line: line, column: column) { UnavailablePlayer() }
+}
+
+/// Players for the videos of a list, released with the place in the composition that asks for them. For rows that play by themselves:
+/// `PlayerOptions(loops: true, muted: true)`.
+public func rememberVideoPlayerPool(limit: Int = 6, options: PlayerOptions = PlayerOptions(loops: true, muted: true),
+                                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> VideoPlayerPool {
+    let pool = remember(limit, AnyHashable(options), file: file, line: line, column: column) { VideoPlayerPool(limit: limit) { UnavailablePlayer() } }
+    DisposableEffect(ObjectIdentifier(pool), file: file, line: line, column: column &+ 1) { return { pool.release() } }
+    return pool
 }
 
 /// There is no player here yet.

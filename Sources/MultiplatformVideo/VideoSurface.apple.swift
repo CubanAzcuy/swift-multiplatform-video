@@ -50,9 +50,18 @@ public func VideoSurface(engine: any VideoPlayerEngine, modifier: Modifier = .em
 
 /// A player that lives as long as the place in the composition that asks for it.
 public func rememberVideoPlayer(options: PlayerOptions = PlayerOptions(), file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> any VideoPlayerEngine {
-    let engine = remember(options.mediaSession, options.backgroundPlayback, options.pictureInPicture, file: file, line: line, column: column) { makeApplePlayer(options) }
+    let engine = remember(AnyHashable(options), file: file, line: line, column: column) { makeApplePlayer(options) }
     DisposableEffect(ObjectIdentifier(engine), file: file, line: line, column: column &+ 1) { return { engine.release() } }
     return engine
+}
+
+/// Players for the videos of a list, released with the place in the composition that asks for them. For rows that play by themselves:
+/// `PlayerOptions(loops: true, muted: true)`.
+public func rememberVideoPlayerPool(limit: Int = 6, options: PlayerOptions = PlayerOptions(loops: true, muted: true),
+                                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> VideoPlayerPool {
+    let pool = remember(limit, AnyHashable(options), file: file, line: line, column: column) { VideoPlayerPool(limit: limit) { makeApplePlayer(options) } }
+    DisposableEffect(ObjectIdentifier(pool), file: file, line: line, column: column &+ 1) { return { pool.release() } }
+    return pool
 }
 
 private func makeApplePlayer(_ options: PlayerOptions) -> any VideoPlayerEngine {

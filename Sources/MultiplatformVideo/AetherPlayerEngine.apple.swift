@@ -41,6 +41,7 @@ public final class AetherPlayerEngine: ApplePlayer {
     /// `backgroundPlayback` needs `UIBackgroundModes: [audio]` in the app's Info.plist, and so does picture in picture.
     public init(options: PlayerOptions = PlayerOptions()) {
         self.options = options
+        snapshot.value.isMuted = options.muted
         MainActor.assumeIsolated { make() }
     }
     deinit {
@@ -58,7 +59,8 @@ public final class AetherPlayerEngine: ApplePlayer {
         let engine: AetherEngine
         do { engine = try AetherEngine() } catch { failure = error.localizedDescription; snapshot.value.state = .failed(error.localizedDescription); return }
         self.engine = engine
-        engine.nativeAudioSessionActivationEnabled = true       // the bare layer, not AVKit's view, shows the picture
+        engine.nativeAudioSessionActivationEnabled = !options.muted       // the bare layer, not AVKit's view, shows the picture
+        if options.muted { engine.volume = 0 }
         engine.backgroundPlaybackEnabled = options.backgroundPlayback || options.pictureInPicture
         if options.mediaSession || options.backgroundPlayback {
             engine.ownsAudioNowPlaying = true
@@ -87,7 +89,9 @@ public final class AetherPlayerEngine: ApplePlayer {
             case .playing: s.state = engine.isBuffering ? .buffering : .playing
             case .paused: s.state = .paused
             case .seeking: break
-            case .ended: s.state = .ended
+            case .ended:
+                // `play` at the end goes back to the start.
+                if options.loops && wantsPlay { s.state = .buffering; engine.play() } else { s.state = .ended }
             case .error(let message): s.state = .failed(message)
             }
         }
@@ -148,7 +152,7 @@ public final class AetherPlayerEngine: ApplePlayer {
             guard let engine else { return }
             loading?.cancel(); loading = nil
             failure = nil; pendingSeek = nil; wantsPlay = true; bitmaps = [:]
-            var s = PlaybackSnapshot(); s.speed = speed; s.isFullScreen = snapshot.value.isFullScreen; s.state = .buffering
+            var s = PlaybackSnapshot(); s.speed = speed; s.isMuted = snapshot.value.isMuted; s.isFullScreen = snapshot.value.isFullScreen; s.state = .buffering
             @MainActor func fail(_ message: String) { engine.stop(); failure = message; s.state = .failed(message); snapshot.value = s }
             if source.preferredBackend == .mpv { return fail(PlayerBackendPreference.mpvUnavailable) }
             guard let url = mediaURL(source.url) else { return fail("No such address: \(source.url)") }
@@ -197,6 +201,14 @@ public final class AetherPlayerEngine: ApplePlayer {
             self.speed = speed
             if loading == nil { engine?.setRate(speed) }
             update()
+        }
+    }
+    public func setMuted(_ muted: Bool) {
+        MainActor.assumeIsolated {
+            snapshot.value.isMuted = muted
+            engine?.volume = muted ? 0 : 1
+            engine?.nativeAudioSessionActivationEnabled = !muted
+            if !muted && wantsPlay { try? AVAudioSession.sharedInstance().setActive(true) }
         }
     }
     public func selectTrack(_ kind: TrackKind, id: String?) {

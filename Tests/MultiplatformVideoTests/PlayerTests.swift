@@ -30,6 +30,7 @@ private final class FakePlayer: VideoPlayerEngine {
     func pause() { calls.append("pause"); snapshot.value.state = .paused }
     func seek(toMs: Int64) { calls.append("seek \(toMs)"); snapshot.value.positionMs = toMs }
     func setSpeed(_ speed: Float) { snapshot.value.speed = speed }
+    func setMuted(_ muted: Bool) { snapshot.value.isMuted = muted }
     func selectTrack(_ kind: TrackKind, id: String?) { calls.append("track \(kind) \(id ?? "off")") }
     func release() { calls.append("release") }
 }
