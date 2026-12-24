@@ -1,0 +1,182 @@
+/*
+ * Copyright 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+// Modified for MetalCompose: the Apple engines with real files: AetherEngine on iOS and tvOS, AVPlayer on Mac Catalyst.
+#if canImport(UIKit)
+import AVFoundation
+import MediaPlayer
+import XCTest
+import MetalComposeRuntime
+@testable import MetalCompose
+@testable import MultiplatformVideo
+
+#if canImport(AetherEngine) && !targetEnvironment(macCatalyst)
+private typealias Player = AetherPlayerEngine
+private extension AetherPlayerEngine {
+    var avPlayer: AVPlayer? { MainActor.assumeIsolated { engine?.currentAVPlayer } }
+}
+#else
+private typealias Player = AVPlayerEngine
+private extension AVPlayerEngine {
+    var avPlayer: AVPlayer? { player }
+}
+#endif
+
+private func media(_ name: String) -> String {
+    Bundle.module.url(forResource: "Media/\(name)", withExtension: nil)!.path
+}
+
+@MainActor
+final class ApplePlayerTests: XCTestCase {
+    private func wait(_ what: @autoclosure () -> String, _ seconds: Double = 20, file: StaticString = #filePath, line: UInt = #line, until ok: () -> Bool) {
+        let end = Date().addingTimeInterval(seconds)
+        while !ok() && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        XCTAssertTrue(ok(), what(), file: file, line: line)
+    }
+    private let all = PlayerOptions(mediaSession: true, backgroundPlayback: true, pictureInPicture: true)
+
+    func testPlaysPausesSeeksAndEnds() {
+        let e = Player(options: all)
+        defer { e.release() }
+        e.open(MediaSource(media("clip.mp4"), title: "Clip"))
+        wait("plays: \(e.snapshot.value)") { e.snapshot.value.state == .playing && e.snapshot.value.positionMs > 200 }
+        XCTAssertGreaterThan(e.snapshot.value.durationMs, 10_000)
+        XCTAssertGreaterThan(e.snapshot.value.videoWidth, 0)
+        XCTAssertEqual(AVAudioSession.sharedInstance().category, .playback, "or the sound stops with the screen locked")
+        XCTAssertEqual(e.avPlayer?.audiovisualBackgroundPlaybackPolicy, .continuesIfPossible)
+        e.pause()
+        wait("pauses: \(e.snapshot.value)") { e.snapshot.value.state == .paused }
+        e.seek(toMs: e.snapshot.value.durationMs - 700)
+        e.play()
+        wait("ends: \(e.snapshot.value)") { e.snapshot.value.state == .ended }
+        e.play()
+        wait("starts over: \(e.snapshot.value)") { e.snapshot.value.state == .playing && e.snapshot.value.positionMs < 5_000 }
+    }
+
+    func testAMissingFileFails() {
+        let e = Player()
+        defer { e.release() }
+        e.open(MediaSource("/no/such/file.mp4"))
+        wait("fails: \(e.snapshot.value)") { if case .failed = e.snapshot.value.state { return true }; return false }
+        e.open(MediaSource(media("clip.mp4")))
+        wait("and can play another: \(e.snapshot.value)") { e.snapshot.value.state == .playing }
+    }
+
+    func testReleasedEnginesGoAway() {
+        weak var gone: Player?
+        autoreleasepool {
+            let e = Player(options: all)
+            e.open(MediaSource(media("clip.mp4"), title: "Clip"))
+            gone = e
+            wait("plays: \(e.snapshot.value)") { e.snapshot.value.state == .playing }
+            e.release()
+        }
+        wait("nothing keeps it", 5) { gone == nil }
+    }
+
+    func testThePageShowsThePictureBelowCompose() throws {
+        try runComposeUiTest(size: CGSize(width: 400, height: 800)) { t in
+            var engine: (any VideoPlayerEngine)?
+            try t.setContent {
+                let e = rememberVideoPlayer(options: self.all)
+                engine = e
+                MultiplatformVideo.VideoSurface(engine: e, modifier: Modifier.size(320, 180))
+            }
+            let view = try XCTUnwrap(t.view), box = try XCTUnwrap(view.interopContainers.first)
+            XCTAssertFalse(box.placedAsOverlay, "controls have to lie over the picture")
+            let surface = try XCTUnwrap(box.subviews.first as? PlayerSurfaceView)
+            let player = try XCTUnwrap(engine as? Player)
+            player.open(MediaSource(media("clip.mp4")))
+            self.wait("plays: \(player.snapshot.value)") { player.snapshot.value.state == .playing }
+            self.wait("its layer is in the surface") {
+                var layers = [surface.layer]
+                while let l = layers.popLast() {
+                    if (l as? AVPlayerLayer)?.player === player.avPlayer { return true }
+                    layers += l.sublayers ?? []
+                }
+                return false
+            }
+        }
+    }
+
+    func testStartsWhereAskedAndRefusesMpv() {
+        let e = Player()
+        defer { e.release() }
+        e.open(MediaSource(media("clip.mp4"), startPositionMs: 4_000))
+        wait("starts at 4 s: \(e.snapshot.value)") { e.snapshot.value.state == .playing && e.snapshot.value.positionMs >= 3_500 }
+        e.open(MediaSource(media("clip.mp4"), preferredBackend: .mpv))
+        wait("says so: \(e.snapshot.value)") { e.snapshot.value.state == .failed(PlayerBackendPreference.mpvUnavailable) }
+    }
+
+    #if canImport(AetherEngine) && !targetEnvironment(macCatalyst)
+    private func playing(_ name: String, _ e: Player, subtitles: [SubtitleFile] = []) {
+        e.open(MediaSource(media(name), subtitles: subtitles))
+        wait("\(name) plays: \(e.snapshot.value)", 40) { e.snapshot.value.state == .playing && e.snapshot.value.positionMs > 700 }
+        XCTAssertEqual(e.snapshot.value.videoWidth, 640, name)
+    }
+
+    func testAnMkvWithTwoAudioTracksAndSubtitles() {
+        let e = Player()
+        defer { e.release() }
+        playing("h264.mkv", e)
+        let audio = e.snapshot.value.tracks(.audio), subtitles = e.snapshot.value.tracks(.subtitle)
+        XCTAssertEqual(audio.count, 2, "\(audio)")
+        XCTAssertEqual(subtitles.count, 2, "\(subtitles)")
+        guard audio.count == 2, subtitles.count == 2 else { return }
+        e.selectTrack(.audio, id: audio[1].id)
+        wait("the second audio track: \(e.snapshot.value)") { e.snapshot.value.tracks(.audio).last?.isSelected == true && e.snapshot.value.state == .playing }
+        e.seek(toMs: 1_000)
+        e.selectTrack(.subtitle, id: subtitles[0].id)
+        wait("its text: \(e.snapshot.value)") { e.snapshot.value.cues.map(\.text) == ["Hello from the MKV"] }
+        e.seek(toMs: 1_000)
+        e.selectTrack(.subtitle, id: subtitles[1].id)
+        wait("a picture: \(e.snapshot.value.cues.count)") { e.snapshot.value.cues.first?.bitmap != nil }
+        if let b = e.snapshot.value.cues.first?.bitmap {
+            XCTAssertEqual(b.width, 400)
+            XCTAssertEqual(b.height, 100)
+            XCTAssertEqual(b.x, 760.0 / 1920, accuracy: 0.01)
+            XCTAssertEqual(b.y, 900.0 / 1080, accuracy: 0.01)
+            XCTAssertEqual(b.displayWidth, 400.0 / 1920, accuracy: 0.01)
+            XCTAssertGreaterThan(b.rgba[0], 200, "red")
+            XCTAssertLessThan(b.rgba[1], 80)
+        }
+        e.selectTrack(.subtitle, id: nil)
+        wait("off") { e.snapshot.value.cues.isEmpty }
+    }
+
+    func testASubtitleFileOfItsOwn() {
+        let e = Player()
+        defer { e.release() }
+        playing("hevc.mkv", e, subtitles: [SubtitleFile(media("side.srt"), mimeType: "application/x-subrip", language: "en", label: "Side")])
+        let subtitles = e.snapshot.value.tracks(.subtitle)
+        XCTAssertEqual(subtitles.map(\.label), ["Side"])
+        e.seek(toMs: 1_000)
+        e.selectTrack(.subtitle, id: subtitles.first?.id)
+        wait("its text: \(e.snapshot.value)") { e.snapshot.value.cues.map(\.text) == ["A file of its own"] }
+    }
+
+    func testAv1AndSpeed() {
+        let e = Player()
+        defer { e.release() }
+        e.setSpeed(2)
+        playing("av1.mkv", e)
+        XCTAssertEqual(e.snapshot.value.speed, 2)
+        let from = e.snapshot.value.positionMs, at = Date()
+        wait("goes on") { Date().timeIntervalSince(at) > 2 }
+        XCTAssertGreaterThan(e.snapshot.value.positionMs - from, 3_000, "twice as fast")
+    }
+    #endif
+}
+#endif

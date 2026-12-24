@@ -1,0 +1,76 @@
+/*
+ * Copyright 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+// Modified for MetalCompose: the Swift half of SwiftPlayer.kt (Platforms/Android/player), which is Media3's ExoPlayer.
+#if os(Android) // Android only
+import ComposeFoundation
+import MetalCompose
+import MetalComposeRuntime
+
+public final class ExoPlayerEngine: VideoPlayerEngine {
+    public let snapshot = mutableStateOf(PlaybackSnapshot())
+    /// The Kotlin half; nil when the app has no `composeplayer` library.
+    let player: JavaObject?
+    private let options: PlayerOptions
+
+    public init(context: JavaObject, options: PlayerOptions = PlayerOptions()) {
+        self.options = options
+        player = JavaObject("dev.metalcompose.player.SwiftPlayer", .object(context), .bool(options.mediaSession), .bool(options.backgroundPlayback), .bool(options.pictureInPicture))
+        guard let player else { snapshot.value.state = .failed("The app doesn't have the video library (composeplayer)."); return }
+        if let l = JavaObject.listener("dev.metalcompose.player.SwiftPlayer$Listener", { [weak self] method, args in self?.event(method, args); return nil }) {
+            player.call("setListener", .object(l))
+        }
+    }
+    deinit { player?.call("release") }
+
+    private func event(_ method: String, _ a: [JavaValue]) {
+        var s = snapshot.value
+        switch method {
+        case "onState" where a.count == 10:
+            s.state = Media3State.state(a[0].int ?? 1, playWhenReady: a[1].bool ?? false, error: a[9].string ?? "")
+            s.positionMs = Int64(a[2].int ?? 0); s.durationMs = Int64(a[3].int ?? 0); s.bufferedMs = Int64(a[4].int ?? 0)
+            s.speed = Float(a[5].double ?? 1); s.videoWidth = a[6].int ?? 0; s.videoHeight = a[7].int ?? 0; s.isFullScreen = a[8].bool ?? false
+        case "onTracks": s.tracks = Media3State.tracks(a.first?.string ?? "")
+        case "onCue": let t = a.first?.string ?? ""; s.cues = t.isEmpty ? [] : [SubtitleCue(t)]
+        case "onPictureInPicture": s.isPictureInPicture = a.first?.bool ?? false
+        default: return
+        }
+        if s != snapshot.value { snapshot.value = s }
+    }
+    public func open(_ source: MediaSource) {
+        if source.preferredBackend == .mpv { player?.call("pause"); snapshot.value.state = .failed(PlayerBackendPreference.mpvUnavailable); return }
+        let headers = source.headers.map { "\($0.key)\t\($0.value)" }.joined(separator: "\n")
+        let subtitles = source.subtitles.map { "\($0.url)\t\($0.mimeType)\t\($0.language)\t\($0.label)" }.joined(separator: "\n")
+        player?.call("open", .string(source.url), .string(headers), .long(source.startPositionMs), .string(source.title), .string(source.mimeType), .string(subtitles))
+    }
+    public func play() { player?.call("play") }
+    public func pause() { player?.call("pause") }
+    public func seek(toMs: Int64) { player?.call("seekTo", .long(toMs)) }
+    public func setSpeed(_ speed: Float) { player?.call("setSpeed", .float(speed)) }
+    public func selectTrack(_ kind: TrackKind, id: String?) { player?.call("selectTrack", .int(Int32(kind.rawValue)), id.map { .string($0) } ?? .null) }
+    public var supportsPictureInPicture: Bool { options.pictureInPicture && player?.call("supportsPictureInPicture").bool == true }
+    public func enterPictureInPicture() { player?.call("enterPictureInPicture") }
+    public func setFullScreen(_ on: Bool) { player?.call("setFullScreen", .bool(on)) }
+    public func release() { player?.call("release") }
+}
+
+/// A player that lives as long as the place in the composition that asks for it.
+public func rememberVideoPlayer(options: PlayerOptions = PlayerOptions(), file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> any VideoPlayerEngine {
+    let context = LocalContext.current
+    let engine = remember(options.mediaSession, options.backgroundPlayback, options.pictureInPicture, file: file, line: line, column: column) { ExoPlayerEngine(context: context, options: options) }
+    DisposableEffect(ObjectIdentifier(engine), file: file, line: line, column: column &+ 1) { return { engine.release() } }
+    return engine
+}
+#endif

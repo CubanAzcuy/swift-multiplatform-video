@@ -1,0 +1,267 @@
+/*
+ * Copyright 2026 The Android Open Source Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+// Modified for MetalCompose: the engine of iPhone, iPad and Apple TV, over AetherEngine (LGPL-3.0, used unmodified): MKV and much else
+// remuxed for AVPlayer's layer, software decoding where the device has no decoder. The engine handles the audio session,
+// interruptions, the lock screen card and its commands; this maps the shared contract onto it.
+#if canImport(AetherEngine) && !targetEnvironment(macCatalyst)
+import AetherEngine
+import AVKit
+import Combine
+import MediaPlayer
+import MetalComposeRuntime
+import UIKit
+
+// AetherEngine has types of the same names (PlaybackState, SubtitleCue), and its module is shadowed by its class of the same name,
+// so theirs are never written here and ours carry this module's name.
+public final class AetherPlayerEngine: ApplePlayer {
+    public let snapshot = mutableStateOf(PlaybackSnapshot())
+    /// The engine underneath, for what the shared contract doesn't have (HDR and Dolby Vision facts, track metadata). Nil after `release`.
+    public private(set) var engine: AetherEngine?
+    private let options: PlayerOptions
+    private var watching: [AnyCancellable] = [], loading: Task<Void, Never>?
+    private var speed: Float = 1, wantsPlay = false, pendingSeek: Double?, failure: String?
+    private var view: AetherPlayerView?, contentMode = VideoContentMode.fit
+    private var picture: PictureInPicture?, pictureSource: ObjectIdentifier?
+    private var bitmaps: [Int: SubtitleBitmap] = [:], bitmapsMade = 0
+
+    /// `backgroundPlayback` needs `UIBackgroundModes: [audio]` in the app's Info.plist, and so does picture in picture.
+    public init(options: PlayerOptions = PlayerOptions()) {
+        self.options = options
+        MainActor.assumeIsolated { make() }
+    }
+    deinit {
+        let engine = engine, view = view, loading = loading
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                loading?.cancel()
+                if let view { engine?.unbind(view: view) }
+                engine?.stop()
+            }
+        }
+    }
+
+    @MainActor private func make() {
+        let engine: AetherEngine
+        do { engine = try AetherEngine() } catch { failure = error.localizedDescription; snapshot.value.state = .failed(error.localizedDescription); return }
+        self.engine = engine
+        engine.nativeAudioSessionActivationEnabled = true       // the bare layer, not AVKit's view, shows the picture
+        engine.backgroundPlaybackEnabled = options.backgroundPlayback || options.pictureInPicture
+        if options.mediaSession || options.backgroundPlayback {
+            engine.ownsAudioNowPlaying = true
+            engine.ownsSoftwareNowPlaying = true
+            engine.ownsVideoNowPlayingSession = true
+            engine.ownsVideoNowPlayingCommands = true
+        }
+        // Both say "will change", so they are read on the next turn of the main thread.
+        watching = [engine.objectWillChange.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.changed() },
+                    engine.clock.objectWillChange.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.changed() }]
+    }
+
+    // MARK: State
+
+    private func changed() { MainActor.assumeIsolated { update(); refreshPicture() } }
+
+    @MainActor private func update() {
+        guard let engine else { return }
+        var s = snapshot.value
+        func ms(_ t: Double) -> Int64 { t.isFinite ? Int64(max(t, 0) * 1000) : 0 }
+        if let failure { s.state = .failed(failure) }
+        else {
+            switch engine.state {
+            case .idle: s.state = loading == nil ? .idle : .buffering
+            case .loading: s.state = .buffering
+            case .playing: s.state = engine.isBuffering ? .buffering : .playing
+            case .paused: s.state = .paused
+            case .seeking: break
+            case .ended: s.state = .ended
+            case .error(let message): s.state = .failed(message)
+            }
+        }
+        if engine.state != .idle && engine.state != .loading {
+            s.positionMs = ms(engine.seekTarget ?? engine.clock.currentTime)
+            s.durationMs = ms(engine.duration)
+            s.bufferedMs = ms(engine.clock.bufferedPosition)
+        }
+        s.videoWidth = Int(engine.sourceVideoWidth); s.videoHeight = Int(engine.sourceVideoHeight)
+        s.tracks = engine.audioTracks.map {
+            MediaTrack(id: "\($0.id)", kind: .audio, label: $0.name, language: $0.language ?? "", isSelected: $0.id == engine.activeAudioTrackIndex)
+        } + engine.subtitleTracks.map {
+            MediaTrack(id: "\($0.id)", kind: .subtitle, label: $0.name, language: $0.language ?? "", isSelected: $0.id == engine.activeSubtitleTrackIndex)
+        }
+        s.cues = cues(at: engine.clock.sourceTime)
+        s.speed = speed
+        s.isPictureInPicture = picture?.controller.isPictureInPictureActive ?? false
+        if s != snapshot.value { snapshot.value = s }
+    }
+
+    /// The engine keeps the cues around the playhead; these are the ones to show now.
+    @MainActor private func cues(at time: Double) -> [MultiplatformVideo.SubtitleCue] {
+        guard let engine, engine.isSubtitleActive else { bitmaps = [:]; return [] }
+        var shown: Set<Int> = []
+        let now = engine.subtitleCues.filter { $0.startTime <= time && time < $0.endTime }.compactMap { cue -> MultiplatformVideo.SubtitleCue? in
+            if let text = cue.text { return MultiplatformVideo.SubtitleCue(text) }
+            guard case .image(let image) = cue.body else { return nil }
+            shown.insert(cue.id)
+            if let made = bitmaps[cue.id] { return MultiplatformVideo.SubtitleCue(bitmap: made) }
+            guard let made = bitmap(image) else { return nil }
+            bitmaps[cue.id] = made
+            return MultiplatformVideo.SubtitleCue(bitmap: made)
+        }
+        bitmaps = bitmaps.filter { shown.contains($0.key) }
+        return now
+    }
+    @MainActor private func bitmap(_ image: SubtitleImage) -> SubtitleBitmap? {
+        let w = image.cgImage.width, h = image.cgImage.height
+        var rgba = [UInt8](repeating: 0, count: w * h * 4)
+        let drawn = rgba.withUnsafeMutableBytes { bytes -> Bool in
+            guard let c = CGContext(data: bytes.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                    space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            c.draw(image.cgImage, in: CGRect(x: 0, y: 0, width: w, height: h))
+            return true
+        }
+        guard drawn, let engine else { return nil }
+        let p = image.position
+        let r = SubtitleLayout.onVideo(x: p.minX, y: p.minY, width: p.width, height: p.height, canvasWidth: image.canvasSize.width,
+                                       canvasHeight: image.canvasSize.height, videoWidth: Int(engine.sourceVideoWidth), videoHeight: Int(engine.sourceVideoHeight))
+        bitmapsMade += 1
+        return SubtitleBitmap(id: bitmapsMade, width: w, height: h, rgba: rgba, x: r.x, y: r.y, displayWidth: r.width, displayHeight: r.height)
+    }
+
+    // MARK: VideoPlayerEngine
+
+    public func open(_ source: MediaSource) {
+        MainActor.assumeIsolated {
+            guard let engine else { return }
+            loading?.cancel(); loading = nil
+            failure = nil; pendingSeek = nil; wantsPlay = true; bitmaps = [:]
+            var s = PlaybackSnapshot(); s.speed = speed; s.isFullScreen = snapshot.value.isFullScreen; s.state = .buffering
+            func fail(_ message: String) { engine.stop(); failure = message; s.state = .failed(message); snapshot.value = s }
+            if source.preferredBackend == .mpv { return fail(PlayerBackendPreference.mpvUnavailable) }
+            guard let url = mediaURL(source.url) else { return fail("No such address: \(source.url)") }
+            var load = LoadOptions()
+            load.httpHeaders = source.headers
+            load.externalSubtitles = source.subtitles.compactMap { file in
+                mediaURL(file.url).map { ExternalSubtitleTrack(url: $0, name: file.label.isEmpty ? nil : file.label, language: file.language.isEmpty ? nil : file.language) }
+            }
+            if !source.title.isEmpty {
+                engine.setNowPlayingInfo([MPMediaItemPropertyTitle: source.title])
+                let title = AVMutableMetadataItem()
+                title.identifier = .commonIdentifierTitle; title.value = source.title as NSString; title.extendedLanguageTag = "und"
+                engine.setExternalMetadata([title])
+            } else { engine.setNowPlayingInfo([:]); engine.setExternalMetadata([]) }
+            snapshot.value = s
+            let start = source.startPositionMs > 0 ? Double(source.startPositionMs) / 1000 : nil
+            loading = Task { @MainActor [weak self, load] in
+                var message: String?
+                do { try await engine.load(url: url, startPosition: start, options: load) }
+                catch is CancellationError { return }
+                catch { message = error.localizedDescription }
+                guard let self, !Task.isCancelled else { return }
+                self.loading = nil
+                if let message { self.failure = message }
+                else {
+                    if self.speed != 1 { engine.setRate(self.speed) }
+                    if self.wantsPlay { engine.play() } else { engine.pause() }
+                    if let at = self.pendingSeek { self.pendingSeek = nil; await engine.seek(to: at) }
+                }
+                self.update()
+            }
+        }
+    }
+    public func play() { MainActor.assumeIsolated { wantsPlay = true; engine?.play(); update() } }
+    public func pause() { MainActor.assumeIsolated { wantsPlay = false; engine?.pause(); update() } }
+    public func seek(toMs: Int64) {
+        MainActor.assumeIsolated {
+            guard let engine, failure == nil else { return }
+            let at = Double(toMs) / 1000
+            if loading != nil { pendingSeek = at } else { Task { @MainActor in await engine.seek(to: at) } }
+            snapshot.value.positionMs = toMs
+        }
+    }
+    public func setSpeed(_ speed: Float) {
+        MainActor.assumeIsolated {
+            self.speed = speed
+            if loading == nil { engine?.setRate(speed) }
+            update()
+        }
+    }
+    public func selectTrack(_ kind: TrackKind, id: String?) {
+        MainActor.assumeIsolated {
+            guard let engine else { return }
+            switch kind {
+            case .audio:
+                if let index = id.flatMap(Int.init) ?? engine.audioTracks.first(where: { $0.isDefault })?.id ?? engine.audioTracks.first?.id {
+                    engine.selectAudioTrack(index: index)
+                }
+            case .subtitle:
+                if let index = id.flatMap(Int.init) { engine.selectSubtitleTrack(index: index) } else { engine.clearSubtitle() }
+            case .video: break
+            }
+            update()
+        }
+    }
+
+    // MARK: Surface and picture in picture
+
+    public var supportsPictureInPicture: Bool { options.pictureInPicture && AVPictureInPictureController.isPictureInPictureSupported() }
+    public func enterPictureInPicture() { picture?.controller.startPictureInPicture() }
+
+    /// The engine's view swaps between AVPlayer's layer and its own display layer as the source asks.
+    func attach(_ surface: PlayerSurfaceView, contentMode: VideoContentMode) {
+        MainActor.assumeIsolated {
+            guard let engine else { return }
+            let v = surface.subviews.first as? AetherPlayerView ?? { let v = AetherPlayerView(); surface.show(v); return v }()
+            if view !== v { view = v; engine.bind(view: v) }
+            if self.contentMode != contentMode || engine.videoGravity != contentMode.gravity { self.contentMode = contentMode; engine.videoGravity = contentMode.gravity }
+            refreshPicture()
+        }
+    }
+    func detach(_ surface: PlayerSurfaceView) {
+        MainActor.assumeIsolated {
+            guard let v = surface.subviews.first as? AetherPlayerView else { return }
+            engine?.unbind(view: v)
+            v.removeFromSuperview()
+            if view === v { view = nil; if picture?.controller.isPictureInPictureActive != true { picture = nil; pictureSource = nil } }
+        }
+    }
+    /// The controller belongs to one layer, and the engine has one for each way of playing.
+    @MainActor private func refreshPicture() {
+        guard let engine, view != nil, supportsPictureInPicture, picture?.controller.isPictureInPictureActive != true else { return }
+        let software = engine.softwarePiPSource, native = engine.nativePlayerLayer
+        let source = software.map(ObjectIdentifier.init) ?? native.map(ObjectIdentifier.init)
+        guard source != pictureSource else { return }
+        pictureSource = source
+        let controller = software.map { $0.makePictureInPictureController() } ?? native.flatMap { AVPictureInPictureController(playerLayer: $0) }
+        picture = PictureInPicture(controller) { [weak self] on in
+            MainActor.assumeIsolated { self?.engine?.pictureInPictureActive = on; self?.update() }
+        }
+    }
+
+    public func release() {
+        MainActor.assumeIsolated {
+            loading?.cancel(); loading = nil
+            watching = []
+            picture?.controller.stopPictureInPicture(); picture = nil; pictureSource = nil
+            if let view { engine?.unbind(view: view); view.removeFromSuperview() }
+            view = nil
+            engine?.pictureInPictureActive = false
+            engine?.stop()
+            engine = nil
+            bitmaps = [:]
+        }
+    }
+}
+#endif
