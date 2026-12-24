@@ -23,6 +23,7 @@ import Glibc
 #elseif canImport(Darwin)
 import Darwin
 #endif
+import MetalCompose
 import MetalComposeRuntime
 
 public extension MpvEngine {
@@ -114,14 +115,11 @@ final class MpvLibrary: MpvClient, @unchecked Sendable {
             mpv_observe_property(handle, UInt64(i + 1), name, formats[name]!)
         }
     }
-    /// `asset:` and a name is a file in the `assets` folder beside the program.
+    /// `asset:` and a name is a file in the app's assets folder, found as the core finds it (ComposeLinux.assets): what a
+    /// package's launcher says in COMPOSE_ASSETS, else `assets` where the program was started.
     func file(_ address: String) -> String {
         guard address.hasPrefix("asset:") else { return address }
-        var buffer = [CChar](repeating: 0, count: 4096)
-        let n = readlink("/proc/self/exe", &buffer, buffer.count - 1)
-        let program = n > 0 ? String(decoding: buffer[0..<n].map { UInt8(bitPattern: $0) }, as: UTF8.self) : ""
-        let folder = program.lastIndex(of: "/").map { String(program[..<$0]) } ?? "."
-        return "\(folder)/assets/\(address.dropFirst(6))"
+        return "\(ComposeLinux.assets)/\(address.dropFirst(6))"
     }
 
     // MARK: Events
