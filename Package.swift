@@ -1,16 +1,18 @@
 // swift-tools-version:6.1
 import PackageDescription
 
-// Where SwiftMultiplatform is: next to this package, or where SWIFT_MULTIPLATFORM_PATH says.
-let swiftMultiplatform = Context.environment["SWIFT_MULTIPLATFORM_PATH"] ?? "../swift-multiplatform"
-let core: (String) -> Target.Dependency = { .product(name: $0, package: "SwiftMultiplatform") }
+// The neighbours come from GitHub, or from the folder SWIFT_MULTIPLATFORM_LOCAL, where each has its repo's name.
+func library(_ repo: String) -> Package.Dependency {
+    Context.environment["SWIFT_MULTIPLATFORM_LOCAL"].map { .package(path: "\($0)/\(repo)") } ?? .package(url: "https://github.com/CubanAzcuy/\(repo).git", branch: "main")
+}
+let core: (String) -> Target.Dependency = { .product(name: $0, package: "swift-multiplatform") }
 
 let package = Package(
     name: "swift-multiplatform-video",
     // 17.4 and 14.4 are AetherEngine's.
     platforms: [.iOS("17.4"), .tvOS("17.4"), .macCatalyst("17.4"), .macOS("14.4")],
     products: [.library(name: "SwiftMultiplatformVideo", targets: ["SwiftMultiplatformVideo"])],
-    dependencies: [.package(name: "SwiftMultiplatform", path: swiftMultiplatform)],
+    dependencies: [library("swift-multiplatform")],
     targets: [
         .target(name: "SwiftMultiplatformVideo", dependencies: [
             core("SwiftMultiplatform"), core("SwiftMultiplatformRuntime"),
