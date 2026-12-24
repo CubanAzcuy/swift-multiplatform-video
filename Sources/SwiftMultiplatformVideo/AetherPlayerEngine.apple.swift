@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: the engine of iPhone, iPad and Apple TV, over AetherEngine (LGPL-3.0, used unmodified): MKV and much else
+// Modified for SwiftMultiplatform: the engine of iPhone, iPad and Apple TV, over AetherEngine (LGPL-3.0, used unmodified): MKV and much else
 // remuxed for AVPlayer's layer, software decoding where the device has no decoder. The engine handles the audio session,
 // interruptions, the lock screen card and its commands; this maps the shared contract onto it.
 // WIP: type-checked against AetherEngine 7.85.0, never run (the engine is supported on Xcode 27).
@@ -22,7 +22,7 @@ import AetherEngine
 import AVKit
 import Combine
 import MediaPlayer
-import MetalComposeRuntime
+import SwiftMultiplatformRuntime
 import UIKit
 
 // AetherEngine has types of the same names (PlaybackState, SubtitleCue), and its module is shadowed by its class of the same name,
@@ -113,17 +113,17 @@ public final class AetherPlayerEngine: ApplePlayer {
     }
 
     /// The engine keeps the cues around the playhead; these are the ones to show now.
-    @MainActor private func cues(at time: Double) -> [MultiplatformVideo.SubtitleCue] {
+    @MainActor private func cues(at time: Double) -> [SwiftMultiplatformVideo.SubtitleCue] {
         guard let engine, engine.isSubtitleActive else { bitmaps = [:]; return [] }
         var shown: Set<Int> = []
-        let now = engine.subtitleCues.filter { $0.startTime <= time && time < $0.endTime }.compactMap { cue -> MultiplatformVideo.SubtitleCue? in
-            if let text = cue.text { return MultiplatformVideo.SubtitleCue(text) }
+        let now = engine.subtitleCues.filter { $0.startTime <= time && time < $0.endTime }.compactMap { cue -> SwiftMultiplatformVideo.SubtitleCue? in
+            if let text = cue.text { return SwiftMultiplatformVideo.SubtitleCue(text) }
             guard case .image(let image) = cue.body else { return nil }
             shown.insert(cue.id)
-            if let made = bitmaps[cue.id] { return MultiplatformVideo.SubtitleCue(bitmap: made) }
+            if let made = bitmaps[cue.id] { return SwiftMultiplatformVideo.SubtitleCue(bitmap: made) }
             guard let made = bitmap(image) else { return nil }
             bitmaps[cue.id] = made
-            return MultiplatformVideo.SubtitleCue(bitmap: made)
+            return SwiftMultiplatformVideo.SubtitleCue(bitmap: made)
         }
         bitmaps = bitmaps.filter { shown.contains($0.key) }
         return now

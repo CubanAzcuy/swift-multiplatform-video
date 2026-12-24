@@ -13,10 +13,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: the Kotlin half of ExoPlayerEngine.android.swift.
+// Modified for SwiftMultiplatform: the Kotlin half of ExoPlayerEngine.android.swift.
 @file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 
-package dev.metalcompose.player
+package dev.swiftmultiplatform.player
 
 import android.app.Activity
 import android.app.Application

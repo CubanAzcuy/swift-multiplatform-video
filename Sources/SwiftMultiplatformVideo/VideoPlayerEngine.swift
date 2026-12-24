@@ -13,8 +13,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: the shared contract of video playback (platform-bridge spec 8.2). Feature code knows only this.
-import MetalComposeRuntime
+// Modified for SwiftMultiplatform: the shared contract of video playback (platform-bridge spec 8.2). Feature code knows only this.
+import SwiftMultiplatformRuntime
 
 /// What to play. `url`: http(s), `content:`, a path, or `asset:` and a name in the app's assets. HLS and DASH are told by the
 /// address; give `mimeType` when it doesn't end in .m3u8 or .mpd.

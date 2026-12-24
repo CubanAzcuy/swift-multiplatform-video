@@ -13,11 +13,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: Linux plays with libmpv; its frames are drawn into the composition by Skia.
+// Modified for SwiftMultiplatform: Linux plays with libmpv; its frames are drawn into the composition by Skia.
 #if os(Linux)
-import ComposeFoundation
-import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatformFoundation
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 
 /// The image of the newest frame, made once for each.
 private final class FrameImage {

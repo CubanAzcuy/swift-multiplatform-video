@@ -1,8 +1,8 @@
 plugins { id("com.android.library") }
 
-// The Kotlin half of ComposePlayer: Media3's ExoPlayer. Apps without video leave this out and carry no Media3.
+// The Kotlin half of SwiftMultiplatformPlayer: Media3's ExoPlayer. Apps without video leave this out and carry no Media3.
 android {
-    namespace = "dev.metalcompose.player"
+    namespace = "dev.swiftmultiplatform.player"
     compileSdk = 37
     defaultConfig { minSdk = 29; consumerProguardFiles("consumer-rules.pro") }
 }

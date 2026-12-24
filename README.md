@@ -2,10 +2,14 @@
 
 Plays video in [Swift Multiplatform](https://github.com/CubanAzcuy/swift-multiplatform) apps. One interface, with a player for each platform behind it.
 
+> [!WARNING]
+> **Vibe coded and highly experimental.** Almost all of this code was written by AI, directed by one person. It is not ready for real products:
+> expect bugs, missing parts and changes that break your code without notice.
+
 ```swift
-import MetalCompose
-import MetalComposeRuntime
-import MultiplatformVideo
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
+import SwiftMultiplatformVideo
 
 @Composable
 func Trailer(url: String) {
@@ -34,16 +38,20 @@ Needs iOS 17.4, tvOS 17.4 or macOS 14.4 and later.
 
 ## Set up
 
+```swift
+.package(url: "https://github.com/CubanAzcuy/swift-multiplatform-video.git", branch: "main")
+```
+
 - **Android:** the app also adds the Gradle library in `android/`, which brings Media3.
 - **Linux:** `apt install libmpv-dev`. This is for development only: its license doesn't fit an app you ship. `Tools/build-libmpv-linux.sh` is meant to
   build an LGPL version for that, but hasn't been run yet.
 
 ## Build and test
 
-The package looks for the core library in `../MetalCompose/MetalCompose`, or where `METALCOMPOSE_PATH` says.
+The package looks for the core library in `../swift-multiplatform`, or where `SWIFT_MULTIPLATFORM_PATH` says.
 
 ```
-METALCOMPOSE_PATH=/path/to/MetalCompose swift test
+SWIFT_MULTIPLATFORM_PATH=/path/to/swift-multiplatform swift test
 ```
 
 ## Licenses

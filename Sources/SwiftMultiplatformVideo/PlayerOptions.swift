@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: what an app asks of a player when it makes one.
+// Modified for SwiftMultiplatform: what an app asks of a player when it makes one.
 
 public struct PlayerOptions: Hashable, Sendable {
     /// A media session: media keys, Assistant and the TV's "now playing" reach the player. On Apple the lock screen, Control Center,

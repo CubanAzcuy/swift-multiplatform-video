@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: what the engines and the controls decide, with no platform in it, so that it is tested everywhere.
+// Modified for SwiftMultiplatform: what the engines and the controls decide, with no platform in it, so that it is tested everywhere.
 
 public enum PlaybackTime {
     /// 1:05 or 1:02:05.

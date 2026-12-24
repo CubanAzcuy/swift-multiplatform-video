@@ -13,17 +13,17 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: a SurfaceView below the Compose content, seen through the hole it punches, as AndroidExternalSurface.
+// Modified for SwiftMultiplatform: a SurfaceView below the Compose content, seen through the hole it punches, as AndroidExternalSurface.
 #if os(Android) // Android only
-import ComposeFoundation
-import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatformFoundation
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 
 /// The engine's picture. It can be clipped to rectangles but not faded or turned; what Compose draws after it lies over it.
 public func VideoSurface(engine: any VideoPlayerEngine, modifier: Modifier = .empty, contentMode: VideoContentMode = .fit,
                          file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let player = engine as? ExoPlayerEngine
-    AndroidView(factory: { context in JavaObject("dev.metalcompose.player.PlayerSurface", .object(context)) ?? JavaObject("android.view.View", .object(context))! },
+    AndroidView(factory: { context in JavaObject("dev.swiftmultiplatform.player.PlayerSurface", .object(context)) ?? JavaObject("android.view.View", .object(context))! },
                 modifier: modifier, onRelease: { $0.call("attach", nil) },
                 update: { view in if let p = player?.player { view.call("attach", .object(p)); view.call("setContentMode", .int(Int32(contentMode.rawValue))) } },
                 file: file, line: line, column: column)

@@ -13,14 +13,14 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: the libmpv engine with real files on Linux: decoded pictures against ffmpeg's, seeking, loop, mute,
+// Modified for SwiftMultiplatform: the libmpv engine with real files on Linux: decoded pictures against ffmpeg's, seeking, loop, mute,
 // tracks, subtitles, errors and many opens.
 #if os(Linux)
 import Foundation
 import XCTest
-import MetalComposeRuntime
-import MetalCompose
-@testable import MultiplatformVideo
+import SwiftMultiplatformRuntime
+import SwiftMultiplatform
+@testable import SwiftMultiplatformVideo
 
 private func media(_ name: String) -> String { Bundle.module.path(forResource: "Media/\(name)", ofType: nil)! }
 

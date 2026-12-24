@@ -13,8 +13,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: the view behind VideoSurface.
-package dev.metalcompose.player
+// Modified for SwiftMultiplatform: the view behind VideoSurface.
+package dev.swiftmultiplatform.player
 
 import android.content.Context
 import android.content.res.Configuration

@@ -1,6 +1,6 @@
-import MetalComposeRuntime
+import SwiftMultiplatformRuntime
 import XCTest
-@testable import MultiplatformVideo
+@testable import SwiftMultiplatformVideo
 
 private final class FakeEngine: VideoPlayerEngine {
     let snapshot = mutableStateOf(PlaybackSnapshot())

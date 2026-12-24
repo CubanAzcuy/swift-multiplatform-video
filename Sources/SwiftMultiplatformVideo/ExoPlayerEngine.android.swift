@@ -13,11 +13,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: the Swift half of SwiftPlayer.kt (Platforms/Android/player), which is Media3's ExoPlayer.
+// Modified for SwiftMultiplatform: the Swift half of SwiftPlayer.kt (Platforms/Android/player), which is Media3's ExoPlayer.
 #if os(Android) // Android only
-import ComposeFoundation
-import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatformFoundation
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 
 public final class ExoPlayerEngine: VideoPlayerEngine {
     public let snapshot = mutableStateOf(PlaybackSnapshot())
@@ -27,11 +27,11 @@ public final class ExoPlayerEngine: VideoPlayerEngine {
 
     public init(context: JavaObject, options: PlayerOptions = PlayerOptions()) {
         self.options = options
-        player = JavaObject("dev.metalcompose.player.SwiftPlayer", .object(context), .bool(options.mediaSession), .bool(options.backgroundPlayback), .bool(options.pictureInPicture),
+        player = JavaObject("dev.swiftmultiplatform.player.SwiftPlayer", .object(context), .bool(options.mediaSession), .bool(options.backgroundPlayback), .bool(options.pictureInPicture),
                             .bool(options.loops), .bool(options.muted))
         snapshot.value.isMuted = options.muted
         guard let player else { snapshot.value.state = .failed("The app doesn't have the video library (composeplayer)."); return }
-        if let l = JavaObject.listener("dev.metalcompose.player.SwiftPlayer$Listener", { [weak self] method, args in self?.event(method, args); return nil }) {
+        if let l = JavaObject.listener("dev.swiftmultiplatform.player.SwiftPlayer$Listener", { [weak self] method, args in self?.event(method, args); return nil }) {
             player.call("setListener", .object(l))
         }
     }

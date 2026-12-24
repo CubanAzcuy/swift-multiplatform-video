@@ -13,9 +13,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: what mpv's events mean for the shared contract, and which commands it gets. No libmpv here, so that it is
+// Modified for SwiftMultiplatform: what mpv's events mean for the shared contract, and which commands it gets. No libmpv here, so that it is
 // tested on every machine with made-up events.
-import MetalComposeRuntime
+import SwiftMultiplatformRuntime
 
 /// A track as mpv lists it.
 struct MpvTrack: Equatable {

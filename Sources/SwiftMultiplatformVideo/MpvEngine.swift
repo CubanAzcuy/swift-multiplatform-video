@@ -13,12 +13,12 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: the libmpv engine of Linux (and of Windows later), with the approach of Flutter's media_kit: libmpv's client
+// Modified for SwiftMultiplatform: the libmpv engine of Linux (and of Windows later), with the approach of Flutter's media_kit: libmpv's client
 // API for the player and its render API for the picture. Written from mpv's client.h and render.h; no code of media_kit's is here.
 //
 // This half has no libmpv in it: the engine talks to an `MpvClient`, which is `MpvLibrary` where there is libmpv and a fake in tests.
 import Dispatch
-import MetalComposeRuntime
+import SwiftMultiplatformRuntime
 
 /// A decoded picture: `width * height * 4` bytes, red green blue and an unused 255.
 public struct VideoFrame: Sendable {

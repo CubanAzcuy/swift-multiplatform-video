@@ -1,21 +1,21 @@
 // swift-tools-version:6.1
 import PackageDescription
 
-// Where MetalCompose is: next to this package, or where METALCOMPOSE_PATH says.
-let metalCompose = Context.environment["METALCOMPOSE_PATH"] ?? "../MetalCompose/MetalCompose"
-let core: (String) -> Target.Dependency = { .product(name: $0, package: "MetalCompose") }
+// Where SwiftMultiplatform is: next to this package, or where SWIFT_MULTIPLATFORM_PATH says.
+let swiftMultiplatform = Context.environment["SWIFT_MULTIPLATFORM_PATH"] ?? "../swift-multiplatform"
+let core: (String) -> Target.Dependency = { .product(name: $0, package: "SwiftMultiplatform") }
 
 let package = Package(
     name: "swift-multiplatform-video",
     // 17.4 and 14.4 are AetherEngine's.
     platforms: [.iOS("17.4"), .tvOS("17.4"), .macCatalyst("17.4"), .macOS("14.4")],
-    products: [.library(name: "MultiplatformVideo", targets: ["MultiplatformVideo"])],
-    dependencies: [.package(name: "MetalCompose", path: metalCompose)],
+    products: [.library(name: "SwiftMultiplatformVideo", targets: ["SwiftMultiplatformVideo"])],
+    dependencies: [.package(name: "SwiftMultiplatform", path: swiftMultiplatform)],
     targets: [
-        .target(name: "MultiplatformVideo", dependencies: [
-            core("MetalCompose"), core("MetalComposeRuntime"),
+        .target(name: "SwiftMultiplatformVideo", dependencies: [
+            core("SwiftMultiplatform"), core("SwiftMultiplatformRuntime"),
         ]),
-        .testTarget(name: "MultiplatformVideoTests", dependencies: ["MultiplatformVideo", core("MetalCompose"), core("MetalComposeRuntime")],
+        .testTarget(name: "SwiftMultiplatformVideoTests", dependencies: ["SwiftMultiplatformVideo", core("SwiftMultiplatform"), core("SwiftMultiplatformRuntime")],
                     resources: [.copy("Media")]),
     ],
     swiftLanguageModes: [.v5]

@@ -13,11 +13,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: what the two Apple engines share: the surface, picture in picture, addresses and subtitle pictures.
+// Modified for SwiftMultiplatform: what the two Apple engines share: the surface, picture in picture, addresses and subtitle pictures.
 #if canImport(UIKit)
 import AVKit
-import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 import UIKit
 
 /// An engine that puts a view of its own into the surface.

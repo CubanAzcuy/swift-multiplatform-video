@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: libmpv behind `MpvClient`. Three threads: the app's (the main thread, which only ever sends mpv
+// Modified for SwiftMultiplatform: libmpv behind `MpvClient`. Three threads: the app's (the main thread, which only ever sends mpv
 // asynchronous commands), one that waits for mpv's events and one that renders frames. None of them waits for another.
 #if canImport(CMpv)
 import CMpv
@@ -23,8 +23,8 @@ import Glibc
 #elseif canImport(Darwin)
 import Darwin
 #endif
-import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 
 public extension MpvEngine {
     /// `mpvOptions`: mpv's own options, over the ones set here (`["ao": "null"]`, `["hwdec": "auto-copy"]`).

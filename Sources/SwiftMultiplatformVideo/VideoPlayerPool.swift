@@ -1,5 +1,5 @@
 // The players of a list of videos.
-import MetalComposeRuntime
+import SwiftMultiplatformRuntime
 
 /// Players for a list or grid of videos. A row that leaves hands its player to the next one: making one takes far longer than going
 /// on with one, and a phone decodes only so many videos at a time. With `limit` players out, further rows wait for one.
@@ -65,7 +65,7 @@ public final class VideoPlayerPool {
 }
 
 #if canImport(UIKit) || os(Android) || os(Linux)
-import MetalCompose
+import SwiftMultiplatform
 
 /// The picture of `source`, played by one of the pool's players while this is in the composition. `placeholder` stands in until
 /// it moves. Players are handed on, so whether it is `muted` is said here.

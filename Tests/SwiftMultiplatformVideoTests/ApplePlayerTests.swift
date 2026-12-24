@@ -13,14 +13,14 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: the Apple engines with real files: AetherEngine on iOS and tvOS, AVPlayer on Mac Catalyst.
+// Modified for SwiftMultiplatform: the Apple engines with real files: AetherEngine on iOS and tvOS, AVPlayer on Mac Catalyst.
 #if canImport(UIKit)
 import AVFoundation
 import MediaPlayer
 import XCTest
-import MetalComposeRuntime
-@testable import MetalCompose
-@testable import MultiplatformVideo
+import SwiftMultiplatformRuntime
+@testable import SwiftMultiplatform
+@testable import SwiftMultiplatformVideo
 
 #if canImport(AetherEngine) && !targetEnvironment(macCatalyst)
 private typealias Player = AetherPlayerEngine
@@ -92,7 +92,7 @@ final class ApplePlayerTests: XCTestCase {
             try t.setContent {
                 let e = rememberVideoPlayer(options: self.all)
                 engine = e
-                MultiplatformVideo.VideoSurface(engine: e, modifier: Modifier.size(320, 180))
+                SwiftMultiplatformVideo.VideoSurface(engine: e, modifier: Modifier.size(320, 180))
             }
             let view = try XCTUnwrap(t.view), box = try XCTUnwrap(view.interopContainers.first)
             XCTAssertFalse(box.placedAsOverlay, "controls have to lie over the picture")

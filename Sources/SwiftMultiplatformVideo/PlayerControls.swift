@@ -13,12 +13,12 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: the controls over the video, in Compose. They hide by themselves while it plays, a tap or a key
+// Modified for SwiftMultiplatform: the controls over the video, in Compose. They hide by themselves while it plays, a tap or a key
 // brings them back, and a TV remote works them.
 #if os(Android) || os(Linux)
-import ComposeFoundation
-import MetalCompose
-import MetalComposeRuntime
+import SwiftMultiplatformFoundation
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
 
 private enum PlayerMenu: Int { case none, speed, audio, subtitles }
 private let speeds: [Float] = [0.5, 0.75, 1, 1.25, 1.5, 2]

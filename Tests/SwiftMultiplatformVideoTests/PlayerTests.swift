@@ -13,13 +13,13 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: the mapping of the players' states, seeking and the controls, with a fake player.
+// Modified for SwiftMultiplatform: the mapping of the players' states, seeking and the controls, with a fake player.
 import XCTest
-import MetalCompose
-import MetalComposeRuntime
-@testable import MultiplatformVideo
+import SwiftMultiplatform
+import SwiftMultiplatformRuntime
+@testable import SwiftMultiplatformVideo
 #if os(Linux)
-@testable import MetalCompose
+@testable import SwiftMultiplatform
 #endif
 
 private final class FakePlayer: VideoPlayerEngine {

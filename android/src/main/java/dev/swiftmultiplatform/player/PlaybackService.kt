@@ -13,10 +13,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: the foreground service of a player that goes on in the background (Media3's MediaSessionService).
+// Modified for SwiftMultiplatform: the foreground service of a player that goes on in the background (Media3's MediaSessionService).
 @file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 
-package dev.metalcompose.player
+package dev.swiftmultiplatform.player
 
 import android.content.Intent
 import androidx.media3.session.MediaSession

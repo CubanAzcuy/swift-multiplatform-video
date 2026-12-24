@@ -13,11 +13,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: the libmpv engine against a made-up mpv: which commands it sends and what its events do to the snapshot.
+// Modified for SwiftMultiplatform: the libmpv engine against a made-up mpv: which commands it sends and what its events do to the snapshot.
 // Real mpv is in MpvTests.
 import XCTest
-import MetalComposeRuntime
-@testable import MultiplatformVideo
+import SwiftMultiplatformRuntime
+@testable import SwiftMultiplatformVideo
 
 private final class FakeMpv: MpvClient {
     var commands: [[String]] = [], replies: [UInt64] = [], observes = 0, shutdowns = 0

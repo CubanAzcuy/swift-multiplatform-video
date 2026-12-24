@@ -13,10 +13,10 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for MetalCompose: the Material icons the controls need (Apache 2.0, material-design-icons).
+// Modified for SwiftMultiplatform: the Material icons the controls need (Apache 2.0, material-design-icons).
 #if os(Android) || os(Linux)
-import ComposeFoundation
-import MetalCompose
+import SwiftMultiplatformFoundation
+import SwiftMultiplatform
 
 enum PlayerIcons {
     private static func icon(_ d: String) -> ImageVector { ImageVector.Builder(defaultWidth: 24, defaultHeight: 24, viewportWidth: 24, viewportHeight: 24).addPath(addPathNodes(d), fill: SolidColor(.black)).build() }
