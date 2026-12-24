@@ -202,23 +202,6 @@ public final class AVPlayerEngine: ApplePlayer {
     }
 }
 
-private final class PictureInPicture: NSObject, AVPictureInPictureControllerDelegate {
-    let controller: AVPictureInPictureController
-    private let changed: () -> Void
-    init?(_ layer: AVPlayerLayer, changed: @escaping () -> Void) {
-        guard let c = AVPictureInPictureController(playerLayer: layer) else { return nil }
-        controller = c; self.changed = changed
-        super.init()
-        c.delegate = self
-        #if !os(tvOS)
-        c.canStartPictureInPictureAutomaticallyFromInline = true        // leaving the app while it plays, as on Android
-        #endif
-    }
-    func pictureInPictureControllerDidStartPictureInPicture(_ c: AVPictureInPictureController) { changed() }
-    func pictureInPictureControllerDidStopPictureInPicture(_ c: AVPictureInPictureController) { changed() }
-    func pictureInPictureController(_ c: AVPictureInPictureController, restoreUserInterfaceForPictureInPictureStopWithCompletionHandler done: @escaping (Bool) -> Void) { done(true) }
-}
-
 private final class PlayerLayerView: UIView {
     override class var layerClass: AnyClass { AVPlayerLayer.self }
 }
