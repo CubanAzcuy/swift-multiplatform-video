@@ -148,7 +148,7 @@ public final class AetherPlayerEngine: ApplePlayer {
             loading?.cancel(); loading = nil
             failure = nil; pendingSeek = nil; wantsPlay = true; bitmaps = [:]
             var s = PlaybackSnapshot(); s.speed = speed; s.isFullScreen = snapshot.value.isFullScreen; s.state = .buffering
-            func fail(_ message: String) { engine.stop(); failure = message; s.state = .failed(message); snapshot.value = s }
+            @MainActor func fail(_ message: String) { engine.stop(); failure = message; s.state = .failed(message); snapshot.value = s }
             if source.preferredBackend == .mpv { return fail(PlayerBackendPreference.mpvUnavailable) }
             guard let url = mediaURL(source.url) else { return fail("No such address: \(source.url)") }
             var load = LoadOptions()
