@@ -15,6 +15,17 @@ private final class FakeEngine: VideoPlayerEngine {
     func release() { log.append("release") }
 }
 
+/// SplitMix64: the same scroll again from the same seed.
+private struct Seeded: RandomNumberGenerator {
+    var state: UInt64
+    mutating func next() -> UInt64 {
+        state &+= 0x9E3779B97F4A7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58476D1CE4E5B9
+        return z ^ (z >> 27)
+    }
+}
+
 @MainActor final class VideoPlayerPoolTests: XCTestCase {
     private var made: [FakeEngine] = []
     private func pool(_ limit: Int) -> VideoPlayerPool { made = []; return VideoPlayerPool(limit: limit) { let e = FakeEngine(); self.made.append(e); return e } }
@@ -49,12 +60,28 @@ private final class FakeEngine: VideoPlayerEngine {
         let p = pool(2), a = p.take(MediaSource("a")), b = p.take(MediaSource("b"))
         p.giveBack(a); p.giveBack(b)
         let again = p.take(MediaSource("a"))
-        try await Task.sleep(nanoseconds: 1_400_000_000)
+        for _ in 0 ..< 500 where made[1].log.last != "pause" { try await Task.sleep(nanoseconds: 10_000_000) }      // after a second
         XCTAssertEqual(number(again), 0)
         XCTAssertFalse(made[0].log.contains("pause")); XCTAssertEqual(made[1].log.last, "pause")
     }
+    func testARowThatLeavesAfterReleaseTouchesNothing() async throws {
+        let p = pool(1), a = p.take(MediaSource("a"))
+        p.release()
+        p.giveBack(a)
+        let late = p.take(MediaSource("b"))
+        try await Task.sleep(nanoseconds: 1_200_000_000)
+        XCTAssertEqual(made[0].log.last, "release")
+        XCTAssertNil(number(late))
+        XCTAssertEqual(made.count, 1)
+    }
+    func testAPoolOfNoneHasOne() {
+        let p = pool(0)
+        XCTAssertEqual(number(p.take(MediaSource("a"))), 0)
+    }
     func testRandomScrollingNeverSharesOrLeaksAPlayer() {
-        var rng = SystemRandomNumberGenerator()
+        let seed = UInt64.random(in: .min ... .max)
+        print("scrolling seed \(seed)")                     // run a failure again with it
+        var rng = Seeded(state: seed)
         for _ in 0..<200 {
             let limit = Int.random(in: 1...5, using: &rng), p = pool(limit)
             var rows: [VideoPlayerPool.Ticket] = []

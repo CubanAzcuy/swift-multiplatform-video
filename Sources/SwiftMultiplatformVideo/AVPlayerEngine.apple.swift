@@ -24,6 +24,9 @@ import SwiftMultiplatform
 import SwiftMultiplatformRuntime
 import UIKit
 
+/// Not public API: the only way to give `AVURLAsset` headers without a resource loader of one's own.
+private let headerFieldsKey = "AVURLAssetHTTPHeaderFieldsKey"
+
 public final class AVPlayerEngine: ApplePlayer {
     public let snapshot = mutableStateOf(PlaybackSnapshot())
     let player = AVPlayer()
@@ -33,6 +36,11 @@ public final class AVPlayerEngine: ApplePlayer {
     private var session: MPNowPlayingSession?, commands: [(MPRemoteCommand, Any)] = []
     private var picture: PictureInPicture?
     private var resumesAfterInterruption = false, released = false
+    /// What was last asked for, by the app or the system's own buttons: at an interruption the system has paused already.
+    private var wantsPlay = false
+    /// The engines that have the audio session active; the last one gives it back.
+    private static var holders = 0
+    private var holdsAudio = false
 
     /// `backgroundPlayback` needs `UIBackgroundModes: [audio]` in the app's Info.plist, and so does picture in picture.
     public init(options: PlayerOptions = PlayerOptions()) {
@@ -52,6 +60,11 @@ public final class AVPlayerEngine: ApplePlayer {
                 self.ended = true; self.update()
             },
             center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in self?.interrupted(n) },
+            // Picture in picture's buttons set the rate without coming through `play` and `pause`.
+            center.addObserver(forName: AVPlayer.rateDidChangeNotification, object: player, queue: .main) { [weak self] n in
+                guard let self, n.userInfo?[AVPlayer.rateDidChangeReasonKey] as? AVPlayer.RateDidChangeReason == .setRateCalled else { return }
+                self.wantsPlay = self.player.rate != 0
+            },
         ]
         if options.mediaSession || options.backgroundPlayback { makeSession() }
     }
@@ -85,12 +98,13 @@ public final class AVPlayerEngine: ApplePlayer {
         let s = AVAudioSession.sharedInstance()
         try? s.setCategory(.playback, mode: .moviePlayback)
         try? s.setActive(true)
+        if !holdsAudio { holdsAudio = true; Self.holders += 1 }
         session?.becomeActiveIfPossible { _ in }
     }
     /// A call or an alarm: the system pauses the player; it goes on afterwards if the system says so.
     private func interrupted(_ n: Notification) {
         guard let raw = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt, let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
-        if type == .began { resumesAfterInterruption = snapshot.value.isPlayingOrBuffering; return }
+        if type == .began { resumesAfterInterruption = wantsPlay && !ended; return }
         let options = AVAudioSession.InterruptionOptions(rawValue: n.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0)
         if resumesAfterInterruption && options.contains(.shouldResume) { play() }
         resumesAfterInterruption = false
@@ -146,7 +160,7 @@ public final class AVPlayerEngine: ApplePlayer {
         if source.preferredBackend == .mpv { failure = PlayerBackendPreference.mpvUnavailable; player.replaceCurrentItem(with: nil); update(); return }
         guard let url = mediaURL(source.url) else { failure = "No such address: \(source.url)"; player.replaceCurrentItem(with: nil); update(); return }
         ended = false; groups = [:]
-        let asset = AVURLAsset(url: url, options: source.headers.isEmpty ? nil : ["AVURLAssetHTTPHeaderFieldsKey": source.headers])
+        let asset = AVURLAsset(url: url, options: source.headers.isEmpty ? nil : [headerFieldsKey: source.headers])
         let item = AVPlayerItem(asset: asset)
         if !source.title.isEmpty {
             let title = AVMutableMetadataItem()
@@ -155,6 +169,11 @@ public final class AVPlayerEngine: ApplePlayer {
             item.nowPlayingInfo = [MPMediaItemPropertyTitle: source.title]
         }
         player.replaceCurrentItem(with: item)
+        // Nothing of the item before shows: a pooled row would take its picture for this one's.
+        var fresh = PlaybackSnapshot()
+        fresh.speed = speed; fresh.state = .buffering; fresh.isMuted = snapshot.value.isMuted
+        fresh.isFullScreen = snapshot.value.isFullScreen; fresh.isPictureInPicture = snapshot.value.isPictureInPicture
+        snapshot.value = fresh
         loadTracks(item)
         if source.startPositionMs > 0 { seek(toMs: source.startPositionMs) }
         play()
@@ -162,15 +181,19 @@ public final class AVPlayerEngine: ApplePlayer {
     public func play() {
         if !player.isMuted { activateAudio() }
         if ended { ended = false; player.seek(to: .zero) }
-        player.rate = speed; update()
+        wantsPlay = true; player.rate = speed; update()
     }
-    public func pause() { player.pause(); update() }
+    public func pause() { wantsPlay = false; player.pause(); update() }
     public func seek(toMs: Int64) {
         ended = false
         player.seek(to: CMTime(value: toMs, timescale: 1000), toleranceBefore: .zero, toleranceAfter: .zero)
         snapshot.value.positionMs = toMs
     }
-    public func setSpeed(_ speed: Float) { self.speed = speed; if player.rate != 0 { player.rate = speed }; update() }
+    public func setSpeed(_ speed: Float) {
+        self.speed = speed; player.defaultRate = speed       // the system's own play button uses it
+        if player.rate != 0 { player.rate = speed }
+        update()
+    }
     public func setMuted(_ muted: Bool) {
         player.isMuted = muted; snapshot.value.isMuted = muted
         if !muted, player.rate != 0 { activateAudio() }
@@ -209,6 +232,11 @@ public final class AVPlayerEngine: ApplePlayer {
         if let ticker { player.removeTimeObserver(ticker) }; ticker = nil
         observers.forEach(NotificationCenter.default.removeObserver); observers = []
         player.pause(); player.replaceCurrentItem(with: nil)
+        if holdsAudio {
+            holdsAudio = false; Self.holders -= 1
+            // Other apps' music comes back.
+            if Self.holders == 0 { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
+        }
     }
 }
 

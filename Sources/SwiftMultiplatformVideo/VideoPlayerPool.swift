@@ -19,20 +19,26 @@ public final class VideoPlayerPool {
     public init(limit: Int = 6, make: @escaping () -> any VideoPlayerEngine) { self.limit = max(1, limit); self.make = make }
 
     /// One row's claim on a player; it has one from the start or as soon as another row gives one back.
-    public final class Ticket {
+    public final class Ticket: RememberObserver {
         public let player = mutableStateOf(Optional<any VideoPlayerEngine>.none, policy: neverEqualPolicy())
         let source: MediaSource
+        fileprivate weak var pool: VideoPlayerPool?
         init(_ source: MediaSource) { self.source = source }
+        public func onRemembered() {}
+        public func onForgotten() { pool?.giveBack(self) }
+        /// A pass that was thrown away, a cancelled prefetch of a lazy row for one.
+        public func onAbandoned() { pool?.giveBack(self) }
     }
 
     public func take(_ source: MediaSource) -> Ticket {
         let t = Ticket(source)
+        t.pool = self
         if !closed, !give(to: t) { waiting.append(t) }
         return t
     }
     public func giveBack(_ t: Ticket) {
         waiting.removeAll { $0 === t }
-        guard let p = t.player.value else { return }
+        guard !closed, let p = t.player.value else { return }     // after `release` its player is gone
         t.player.value = nil; live.value -= 1
         let pause = Task { @MainActor in
             try? await Task.sleep(nanoseconds: 1_000_000_000)
@@ -73,7 +79,6 @@ import SwiftMultiplatform
 public func PooledVideo(_ source: MediaSource, pool: VideoPlayerPool, modifier: Modifier = .empty, contentMode: VideoContentMode = .fill,
                         muted: Bool = true, placeholder: @escaping () -> Void = {}) {
     let ticket = remember(source, ObjectIdentifier(pool)) { pool.take(source) }
-    DisposableEffect(ObjectIdentifier(ticket)) { return { pool.giveBack(ticket) } }
     // The position changes several times a second; only this is read here, or the row would be composed as often.
     let hasPicture = remember(ObjectIdentifier(ticket)) { derivedStateOf { (ticket.player.value?.snapshot.value.videoWidth ?? 0) > 0 } }
     Box(modifier) {

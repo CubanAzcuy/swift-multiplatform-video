@@ -80,7 +80,10 @@ public func PlayerControls(engine: any VideoPlayerEngine, modifier: Modifier = .
     let main = remember(file: file, line: line, column: column &+ 6) { FocusRequester() }
     let inside = remember(file: file, line: line, column: column &+ 7) { mutableStateOf(false) }
     let s = engine.snapshot.value
-    let hides = ControlsRules.hides(state: s.state, scrubbing: scrub.value >= 0, menuOpen: menu.value != 0, screenReader: LocalAccessibilityManager.current.isVoiceOverRunning)
+    // A track menu that left with its tracks never said it was dismissed.
+    let menuOpen = menu.value == PlayerMenu.speed.rawValue || menu.value == PlayerMenu.audio.rawValue && s.tracks(.audio).count > 1
+        || menu.value == PlayerMenu.subtitles.rawValue && !s.tracks(.subtitle).isEmpty
+    let hides = ControlsRules.hides(state: s.state, scrubbing: scrub.value >= 0, menuOpen: menuOpen, screenReader: LocalAccessibilityManager.current.isVoiceOverRunning)
     LaunchedEffect(hides, touched.value, visible.value, file: file, line: line, column: column) { _ in
         guard hides && visible.value else { return }
         try? await Task.sleep(nanoseconds: UInt64(ControlsRules.hideAfterMs) * 1_000_000)
@@ -139,8 +142,12 @@ public func PlayerControls(engine: any VideoPlayerEngine, modifier: Modifier = .
                 SeekBar(engine: engine, scrub: scrub, use: use)
                 Row(Modifier.empty.fillMaxWidth(), verticalAlignment: .center) {
                     let at = scrub.value >= 0 ? scrub.value : s.positionMs
-                    Text("\(PlaybackTime.text(at)) / \(PlaybackTime.text(s.durationMs))",
-                         modifier: Modifier.empty.padding(start: 8).semantics { $0.contentDescription = "\(PlaybackTime.spoken(at)) of \(PlaybackTime.spoken(s.durationMs))" }, size: 13, color: .white)
+                    // A live stream has no length to show.
+                    let total = s.durationMs > 0
+                    Text(total ? "\(PlaybackTime.text(at)) / \(PlaybackTime.text(s.durationMs))" : PlaybackTime.text(at),
+                         modifier: Modifier.empty.padding(start: 8).semantics {
+                             $0.contentDescription = total ? "\(PlaybackTime.spoken(at)) of \(PlaybackTime.spoken(s.durationMs))" : PlaybackTime.spoken(at)
+                         }, size: 13, color: .white)
                     Spacer(Modifier.empty.weight(1))
                     if !s.tracks(.subtitle).isEmpty { TrackMenu(engine: engine, kind: .subtitle, menu: menu, icon: PlayerIcons.subtitles, label: "Subtitles", use: use) }
                     if s.tracks(.audio).count > 1 { TrackMenu(engine: engine, kind: .audio, menu: menu, icon: PlayerIcons.audio, label: "Audio track", use: use) }

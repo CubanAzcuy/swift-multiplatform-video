@@ -19,17 +19,18 @@ public struct PlayerOptions: Hashable, Sendable {
     /// A media session: media keys, Assistant and the TV's "now playing" reach the player. On Apple the lock screen, Control Center,
     /// headphones and the Apple TV remote.
     public var mediaSession: Bool
-    /// Goes on playing with a notification after the app is left (a foreground service). Needs `mediaSession`.
+    /// Goes on playing with a notification after the app is left (a foreground service). Turns `mediaSession` on.
     /// On Apple the app's Info.plist needs `UIBackgroundModes: [audio]`; the sound goes on, the picture comes back with the app.
     public var backgroundPlayback: Bool
-    /// Leaving the app while it plays shrinks it to a corner. The activity needs `android:supportsPictureInPicture`.
+    /// Leaving the app while it plays shrinks it to a corner. The activity needs `android:supportsPictureInPicture="true"` and
+    /// `android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"`, or it is made anew and the player with it.
     public var pictureInPicture: Bool
     /// Starts again at the end.
     public var loops: Bool
     /// Starts without sound, and leaves another app's music alone until `setMuted(false)`.
     public var muted: Bool
     public init(mediaSession: Bool = false, backgroundPlayback: Bool = false, pictureInPicture: Bool = false, loops: Bool = false, muted: Bool = false) {
-        self.mediaSession = mediaSession; self.backgroundPlayback = backgroundPlayback; self.pictureInPicture = pictureInPicture
+        self.mediaSession = mediaSession || backgroundPlayback; self.backgroundPlayback = backgroundPlayback; self.pictureInPicture = pictureInPicture
         self.loops = loops; self.muted = muted
     }
 }

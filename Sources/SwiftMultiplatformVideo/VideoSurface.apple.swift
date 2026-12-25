@@ -45,7 +45,7 @@ public func VideoSurface(engine: any VideoPlayerEngine, modifier: Modifier = .em
         player?.attach(view, contentMode: contentMode)
     }, onRelease: { view in
         view.player?.detach(view)
-    }, properties: UIKitInteropProperties(placedAsOverlay: false))
+    }, properties: UIKitInteropProperties(placedAsOverlay: false), file: file, line: line, column: column)
 }
 
 /// A player that lives as long as the place in the composition that asks for it.

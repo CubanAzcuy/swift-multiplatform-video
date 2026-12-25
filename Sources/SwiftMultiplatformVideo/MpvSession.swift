@@ -98,6 +98,8 @@ struct MpvSession {
         case let .loadReply(g, entry, failure):
             guard g == generation else { return [] }
             if let failure { error = "It can't be played: \(failure)."; return [.publish] }
+            // Without it nothing would ever be current, and the player would buffer for ever.
+            guard let entry else { error = "It can't be played: this libmpv is too old."; return [.publish] }
             wanted = entry
             return (isCurrent ? [.observe] : []) + handOver()
         case let .startFile(entry):

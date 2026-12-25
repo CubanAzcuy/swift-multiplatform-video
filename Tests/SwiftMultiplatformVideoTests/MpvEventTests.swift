@@ -149,6 +149,19 @@ final class MpvEventTests: XCTestCase {
         XCTAssertEqual(mpv.sent(), [])
     }
 
+    func testMuteAndSpeedReachMpvAndStayAndAPlainEndIsNoFailure() {
+        make()
+        play()
+        _ = mpv.sent()
+        engine.setMuted(true); engine.setSpeed(2)
+        XCTAssertEqual(mpv.sent(), [["set", "mute", "yes"], ["set", "speed", "2.0"]])
+        engine.open(MediaSource("/b.mkv"))
+        XCTAssertTrue(snapshot.isMuted)
+        XCTAssertEqual(snapshot.speed, 2)
+        send(.loadReply(generation: 2, entry: 2, error: nil), .startFile(entry: 2), .fileLoaded, .endFile(entry: 2, error: nil))
+        if case .failed = snapshot.state { XCTFail("an end without an error: \(snapshot.state)") }
+    }
+
     func testEventsOfTheFileBeforeChangeNothing() {
         make()
         play(entry: 1)
@@ -213,7 +226,9 @@ final class MpvEventTests: XCTestCase {
         engine.release()
         turn()
         XCTAssertEqual(snapshot.state, .playing)
+        _ = mpv.sent()
         engine.play(); engine.open(MediaSource("/c"))
+        XCTAssertEqual(mpv.sent(), [], "nothing reaches an mpv that is gone")
         engine = nil
         XCTAssertEqual(mpv.shutdowns, 1)
     }

@@ -97,8 +97,8 @@ final class MpvLibrary: MpvClient, @unchecked Sendable {
 
     func shutdown() {
         drawn = nil
-        lock { quit = true }
-        mpv_wakeup(handle)
+        // Inside the lock: the event thread can't see `quit`, and destroy mpv, before the wakeup has returned.
+        lock { quit = true; mpv_wakeup(handle) }
     }
     func command(_ args: [String], reply: UInt64) {
         if args.first == "loadfile" {

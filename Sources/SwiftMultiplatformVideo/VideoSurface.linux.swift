@@ -38,7 +38,7 @@ public func VideoSurface(engine: any VideoPlayerEngine, modifier: Modifier = .em
     let cache = remember(player.map(ObjectIdentifier.init), file: file, line: line, column: column) { FrameImage() }
     Canvas(modifier.clipToBounds().background(Color(0xFF000000)), file: file, line: line, column: column &+ 1) { scope in
         guard let player, player.frames.value > 0 else { return }
-        player.setSurfaceSize(width: Int(scope.size.width), height: Int(scope.size.height))
+        player.setSurfaceSize(width: Int(scope.size.width * scope.density), height: Int(scope.size.height * scope.density))
         guard let f = player.frame(), let image = cache.of(f) else { return }
         let v = SubtitleLayout.picture(videoWidth: f.width, videoHeight: f.height, width: Double(scope.size.width), height: Double(scope.size.height), mode: contentMode)
         scope.drawImage(image, srcOffset: .zero, srcSize: CGSize(width: f.width, height: f.height),

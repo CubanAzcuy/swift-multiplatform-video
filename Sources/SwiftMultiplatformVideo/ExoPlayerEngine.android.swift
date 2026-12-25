@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: the Swift half of SwiftPlayer.kt (Platforms/Android/player), which is Media3's ExoPlayer.
+// Modified for SwiftMultiplatform: the Swift half of SwiftPlayer.kt (swift-multiplatform-player/Android), which is Media3's ExoPlayer.
 #if os(Android) // Android only
 import SwiftMultiplatformFoundation
 import SwiftMultiplatform
@@ -30,7 +30,7 @@ public final class ExoPlayerEngine: VideoPlayerEngine {
         player = JavaObject("dev.swiftmultiplatform.player.SwiftPlayer", .object(context), .bool(options.mediaSession), .bool(options.backgroundPlayback), .bool(options.pictureInPicture),
                             .bool(options.loops), .bool(options.muted))
         snapshot.value.isMuted = options.muted
-        guard let player else { snapshot.value.state = .failed("The app doesn't have the video library (composeplayer)."); return }
+        guard let player else { snapshot.value.state = .failed("The app doesn't have SwiftMultiplatformPlayer's Android library."); return }
         if let l = JavaObject.listener("dev.swiftmultiplatform.player.SwiftPlayer$Listener", { [weak self] method, args in self?.event(method, args); return nil }) {
             player.call("setListener", .object(l))
         }
@@ -59,6 +59,14 @@ public final class ExoPlayerEngine: VideoPlayerEngine {
         refused = nil
         let headers = source.headers.map { "\($0.key)\t\($0.value)" }.joined(separator: "\n")
         let subtitles = source.subtitles.map { "\($0.url)\t\($0.mimeType)\t\($0.language)\t\($0.label)" }.joined(separator: "\n")
+        // Nothing of the item before shows until Media3 reports.
+        if player != nil {
+            var fresh = PlaybackSnapshot()
+            let old = snapshot.value
+            fresh.speed = old.speed; fresh.state = .buffering; fresh.isMuted = old.isMuted
+            fresh.isFullScreen = old.isFullScreen; fresh.isPictureInPicture = old.isPictureInPicture
+            snapshot.value = fresh
+        }
         player?.call("open", .string(source.url), .string(headers), .long(source.startPositionMs), .string(source.title), .string(source.mimeType), .string(subtitles))
     }
     public func play() { player?.call("play") }
@@ -67,7 +75,8 @@ public final class ExoPlayerEngine: VideoPlayerEngine {
     public func setSpeed(_ speed: Float) { player?.call("setSpeed", .float(speed)) }
     public func setMuted(_ muted: Bool) { player?.call("setMuted", .bool(muted)); snapshot.value.isMuted = muted }
     public func selectTrack(_ kind: TrackKind, id: String?) { player?.call("selectTrack", .int(Int32(kind.rawValue)), id.map { .string($0) } ?? .null) }
-    public var supportsPictureInPicture: Bool { options.pictureInPicture && player?.call("supportsPictureInPicture").bool == true }
+    /// Asked once: it is a call over JNI and a query of the package manager, and the controls read it with every composition.
+    public private(set) lazy var supportsPictureInPicture: Bool = options.pictureInPicture && player?.call("supportsPictureInPicture").bool == true
     public func enterPictureInPicture() { player?.call("enterPictureInPicture") }
     public func setFullScreen(_ on: Bool) { player?.call("setFullScreen", .bool(on)) }
     public func release() { player?.call("release") }
