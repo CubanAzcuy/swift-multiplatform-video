@@ -144,7 +144,13 @@ struct MpvSession {
         case "eof-reached": ended = flag
         case "paused-for-cache": starved = flag
         case "mute": if case .flag(let m) = value { muted = m }
-        case "time-pos": if !seeking, let number { time = number }
+        case "time-pos":
+            if !seeking, let number {
+                // It comes with every frame of the video: published a quarter second at a time, as the other engines tick.
+                let same = Int(number * 4) == Int(time * 4)
+                time = number
+                if same { return [] }
+            }
         case "duration": duration = number ?? 0
         case "demuxer-cache-time": cacheTime = number ?? 0
         case "speed": if let number { speed = Float(number) }

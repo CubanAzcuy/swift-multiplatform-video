@@ -39,6 +39,7 @@ final class PlayerTests: XCTestCase {
     func testMedia3States() {
         XCTAssertEqual(Media3State.state(1, playWhenReady: true, error: ""), .idle)
         XCTAssertEqual(Media3State.state(2, playWhenReady: true, error: ""), .buffering)
+        XCTAssertEqual(Media3State.state(2, playWhenReady: false, error: ""), .paused)
         XCTAssertEqual(Media3State.state(3, playWhenReady: true, error: ""), .playing)
         XCTAssertEqual(Media3State.state(3, playWhenReady: false, error: ""), .paused)
         XCTAssertEqual(Media3State.state(4, playWhenReady: true, error: ""), .ended)

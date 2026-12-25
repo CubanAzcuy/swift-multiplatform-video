@@ -58,7 +58,7 @@ public enum Media3State {
     public static func state(_ playbackState: Int, playWhenReady: Bool, error: String) -> PlaybackState {
         if !error.isEmpty { return .failed(error) }
         switch playbackState {       // Player.STATE_*
-        case 2: return .buffering
+        case 2: return playWhenReady ? .buffering : .paused     // paused while it loads: the button must play
         case 3: return playWhenReady ? .playing : .paused
         case 4: return .ended
         default: return .idle

@@ -37,11 +37,14 @@ public final class ExoPlayerEngine: VideoPlayerEngine {
     }
     deinit { player?.call("release") }
 
+    /// Why the last `open` was refused: Media3 still reports the old item afterwards.
+    private var refused: String?
+
     private func event(_ method: String, _ a: [JavaValue]) {
         var s = snapshot.value
         switch method {
         case "onState" where a.count == 10:
-            s.state = Media3State.state(a[0].int ?? 1, playWhenReady: a[1].bool ?? false, error: a[9].string ?? "")
+            s.state = refused.map { .failed($0) } ?? Media3State.state(a[0].int ?? 1, playWhenReady: a[1].bool ?? false, error: a[9].string ?? "")
             s.positionMs = Int64(a[2].int ?? 0); s.durationMs = Int64(a[3].int ?? 0); s.bufferedMs = Int64(a[4].int ?? 0)
             s.speed = Float(a[5].double ?? 1); s.videoWidth = a[6].int ?? 0; s.videoHeight = a[7].int ?? 0; s.isFullScreen = a[8].bool ?? false
         case "onTracks": s.tracks = Media3State.tracks(a.first?.string ?? "")
@@ -52,7 +55,8 @@ public final class ExoPlayerEngine: VideoPlayerEngine {
         if s != snapshot.value { snapshot.value = s }
     }
     public func open(_ source: MediaSource) {
-        if source.preferredBackend == .mpv { player?.call("pause"); snapshot.value.state = .failed(PlayerBackendPreference.mpvUnavailable); return }
+        if source.preferredBackend == .mpv { refused = PlayerBackendPreference.mpvUnavailable; player?.call("pause"); snapshot.value.state = .failed(PlayerBackendPreference.mpvUnavailable); return }
+        refused = nil
         let headers = source.headers.map { "\($0.key)\t\($0.value)" }.joined(separator: "\n")
         let subtitles = source.subtitles.map { "\($0.url)\t\($0.mimeType)\t\($0.language)\t\($0.label)" }.joined(separator: "\n")
         player?.call("open", .string(source.url), .string(headers), .long(source.startPositionMs), .string(source.title), .string(source.mimeType), .string(subtitles))
