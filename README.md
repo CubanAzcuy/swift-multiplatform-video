@@ -1,5 +1,8 @@
 # Swift Multiplatform Video
 
+[![License: Apache 2.0](https://img.shields.io/badge/license-Apache_2.0-blue)](LICENSE)
+![State: experimental](https://img.shields.io/badge/state-experimental-orange)
+
 Plays video in [Swift Multiplatform](https://github.com/CubanAzcuy/swift-multiplatform) apps. One interface, with a player for each platform behind it.
 
 > [!WARNING]
@@ -57,4 +60,8 @@ swift test
 
 ## Licenses
 
+[Apache License 2.0](LICENSE).
+
 AetherEngine is LGPL-3.0 and used unmodified. libmpv and FFmpeg have their own licenses, which depend on how they were built.
+
+Want to help? See [Contributing](CONTRIBUTING.md).
