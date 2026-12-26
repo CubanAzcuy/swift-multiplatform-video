@@ -55,13 +55,24 @@ final class ApplePlayerTests: XCTestCase {
         XCTAssertGreaterThan(e.snapshot.value.durationMs, 10_000)
         XCTAssertGreaterThan(e.snapshot.value.videoWidth, 0)
         XCTAssertEqual(AVAudioSession.sharedInstance().category, .playback, "or the sound stops with the screen locked")
-        XCTAssertEqual(e.avPlayer?.audiovisualBackgroundPlaybackPolicy, .continuesIfPossible)
+        // The simulator decodes by itself: there is no AVPlayer.
+        if let player = e.avPlayer { XCTAssertEqual(player.audiovisualBackgroundPlaybackPolicy, .continuesIfPossible) }
         e.pause()
         wait("pauses: \(e.snapshot.value)") { e.snapshot.value.state == .paused }
         e.seek(toMs: e.snapshot.value.durationMs - 700)
         e.play()
         wait("ends: \(e.snapshot.value)") { e.snapshot.value.state == .ended }
         e.play()
+        wait("starts over: \(e.snapshot.value)") { e.snapshot.value.state == .playing && e.snapshot.value.positionMs < 5_000 }
+    }
+
+    func testALoopStartsOver() {
+        let e = Player(options: PlayerOptions(loops: true))
+        defer { e.release() }
+        e.open(MediaSource(media("clip.mp4")))
+        wait("plays: \(e.snapshot.value)") { e.snapshot.value.state == .playing && e.snapshot.value.durationMs > 10_000 }
+        e.seek(toMs: e.snapshot.value.durationMs - 700)
+        wait("is near its end: \(e.snapshot.value)") { e.snapshot.value.positionMs > 14_000 }
         wait("starts over: \(e.snapshot.value)") { e.snapshot.value.state == .playing && e.snapshot.value.positionMs < 5_000 }
     }
 

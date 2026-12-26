@@ -90,8 +90,8 @@ public final class AetherPlayerEngine: ApplePlayer {
             case .paused: s.state = .paused
             case .seeking: break
             case .ended:
-                // `play` at the end goes back to the start.
-                if options.loops && wantsPlay { s.state = .buffering; engine.play() } else { s.state = .ended }
+                if options.loops && wantsPlay { startOver() }
+                s.state = startsOver == nil ? .ended : .buffering
             case .error(let message): s.state = .failed(message)
             }
         }
@@ -150,7 +150,7 @@ public final class AetherPlayerEngine: ApplePlayer {
     public func open(_ source: MediaSource) {
         MainActor.assumeIsolated {
             guard let engine else { return }
-            loading?.cancel(); loading = nil
+            loading?.cancel(); loading = nil; startsOver?.cancel(); startsOver = nil
             failure = nil; pendingSeek = nil; wantsPlay = true; bitmaps = [:]
             var s = PlaybackSnapshot(); s.speed = speed; s.isMuted = snapshot.value.isMuted; s.isFullScreen = snapshot.value.isFullScreen; s.state = .buffering
             @MainActor func fail(_ message: String) { engine.stop(); failure = message; s.state = .failed(message); snapshot.value = s }
@@ -186,8 +186,28 @@ public final class AetherPlayerEngine: ApplePlayer {
             }
         }
     }
-    public func play() { MainActor.assumeIsolated { wantsPlay = true; engine?.play(); update() } }
+    public func play() {
+        MainActor.assumeIsolated {
+            wantsPlay = true
+            if engine?.state == .ended { startOver() } else { engine?.play() }
+            update()
+        }
+    }
     public func pause() { MainActor.assumeIsolated { wantsPlay = false; engine?.pause(); update() } }
+
+    /// The engine takes its end for final, and `play` does nothing there: back to the start first.
+    private var startsOver: Task<Void, Never>?
+    @MainActor private func startOver() {
+        guard let engine, startsOver == nil else { return }
+        startsOver = Task { @MainActor [weak self] in
+            await engine.seek(to: 0)
+            guard let self else { return }
+            self.startsOver = nil
+            if Task.isCancelled { return }
+            if self.wantsPlay { engine.play() }
+            self.update()
+        }
+    }
     public func seek(toMs: Int64) {
         MainActor.assumeIsolated {
             guard let engine, failure == nil else { return }
@@ -265,7 +285,7 @@ public final class AetherPlayerEngine: ApplePlayer {
 
     public func release() {
         MainActor.assumeIsolated {
-            loading?.cancel(); loading = nil
+            loading?.cancel(); loading = nil; startsOver?.cancel(); startsOver = nil
             watching = []
             picture?.controller.stopPictureInPicture(); picture = nil; pictureSource = nil
             if let view { engine?.unbind(view: view); view.removeFromSuperview() }
