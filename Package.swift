@@ -37,9 +37,8 @@ package.targets.append(.systemLibrary(name: "CMpv", pkgConfig: "mpv", providers:
 package.targets[0].dependencies.append(.target(name: "CMpv", condition: .when(platforms: [.linux])))
 #endif
 
-// AetherEngine, unmodified and by version (LGPL-3.0): the player on iPhone, iPad and Apple TV. Its FFmpeg binaries have no
-// Mac Catalyst slice, so Catalyst plays with AVPlayer. A Linux host neither fetches nor builds it.
+// AetherEngine, unmodified and by version (LGPL-3.0): the player on every Apple platform. Mac Catalyst needs 7.87. A Linux host neither fetches nor builds it.
 #if os(macOS)
-package.dependencies.append(.package(url: "https://github.com/superuser404notfound/AetherEngine", exact: "7.85.0"))
-package.targets[0].dependencies.append(.product(name: "AetherEngine", package: "AetherEngine", condition: .when(platforms: [.iOS, .tvOS, .visionOS])))
+package.dependencies.append(.package(url: "https://github.com/superuser404notfound/AetherEngine", exact: "7.87.0"))
+package.targets[0].dependencies.append(.product(name: "AetherEngine", package: "AetherEngine", condition: .when(platforms: [.iOS, .tvOS, .macCatalyst, .visionOS])))
 #endif

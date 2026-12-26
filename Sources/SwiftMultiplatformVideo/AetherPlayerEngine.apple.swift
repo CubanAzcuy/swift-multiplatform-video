@@ -17,7 +17,7 @@
 // remuxed for AVPlayer's layer, software decoding where the device has no decoder. The engine handles the audio session,
 // interruptions, the lock screen card and its commands; this maps the shared contract onto it.
 // WIP: type-checked against AetherEngine 7.85.0, never run (the engine is supported on Xcode 27).
-#if canImport(AetherEngine) && !targetEnvironment(macCatalyst)
+#if canImport(AetherEngine)
 import AetherEngine
 import AVKit
 import Combine

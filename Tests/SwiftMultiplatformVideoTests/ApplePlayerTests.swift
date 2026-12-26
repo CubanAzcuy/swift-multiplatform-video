@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: the Apple engines with real files: AetherEngine on iOS and tvOS, AVPlayer on Mac Catalyst.
+// Modified for SwiftMultiplatform: the Apple engines with real files: AetherEngine.
 #if canImport(UIKit)
 import AVFoundation
 import MediaPlayer
@@ -22,7 +22,7 @@ import SwiftMultiplatformRuntime
 @testable import SwiftMultiplatform
 @testable import SwiftMultiplatformVideo
 
-#if canImport(AetherEngine) && !targetEnvironment(macCatalyst)
+#if canImport(AetherEngine)
 private typealias Player = AetherPlayerEngine
 private extension AetherPlayerEngine {
     var avPlayer: AVPlayer? { MainActor.assumeIsolated { engine?.currentAVPlayer } }
@@ -108,6 +108,9 @@ final class ApplePlayerTests: XCTestCase {
     }
 
     func testThePageShowsThePictureBelowCompose() throws {
+        #if targetEnvironment(macCatalyst)
+        throw XCTSkip("needs an app around it, which this package's tests don't have on the Mac; MacTestApp's ApplePlayerTests has the same test")
+        #endif
         try runComposeUiTest(size: CGSize(width: 400, height: 800)) { t in
             var engine: (any VideoPlayerEngine)?
             try t.setContent {
@@ -141,7 +144,7 @@ final class ApplePlayerTests: XCTestCase {
         wait("says so: \(e.snapshot.value)") { e.snapshot.value.state == .failed(PlayerBackendPreference.mpvUnavailable) }
     }
 
-    #if canImport(AetherEngine) && !targetEnvironment(macCatalyst)
+    #if canImport(AetherEngine)
     private func playing(_ name: String, _ e: Player, subtitles: [SubtitleFile] = []) {
         e.open(MediaSource(media(name), subtitles: subtitles))
         wait("\(name) plays: \(e.snapshot.value)", 40) { e.snapshot.value.state == .playing && e.snapshot.value.positionMs > 700 }

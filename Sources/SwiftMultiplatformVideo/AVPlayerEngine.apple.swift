@@ -16,7 +16,7 @@
 // Modified for SwiftMultiplatform: the Mac Catalyst engine (AetherEngine has no build for it), AVPlayer with the system's own decoders.
 // The lock screen, Control Center, headphones and the Apple TV remote reach it through MPNowPlayingSession. Not here: subtitle files
 // of their own (the ones inside HLS and MP4 work), and what AVPlayer can't open (MKV).
-#if canImport(UIKit) && (targetEnvironment(macCatalyst) || !canImport(AetherEngine))
+#if canImport(UIKit) && !canImport(AetherEngine)
 import AVFoundation
 import AVKit
 import MediaPlayer

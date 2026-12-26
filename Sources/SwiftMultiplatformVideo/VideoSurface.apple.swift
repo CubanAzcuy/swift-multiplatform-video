@@ -65,7 +65,7 @@ public func rememberVideoPlayerPool(limit: Int = 6, options: PlayerOptions = Pla
 }
 
 private func makeApplePlayer(_ options: PlayerOptions) -> any VideoPlayerEngine {
-    #if canImport(AetherEngine) && !targetEnvironment(macCatalyst)
+    #if canImport(AetherEngine)
     return AetherPlayerEngine(options: options)
     #else
     return AVPlayerEngine(options: options)
