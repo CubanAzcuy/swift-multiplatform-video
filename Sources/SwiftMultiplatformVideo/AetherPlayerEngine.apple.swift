@@ -36,6 +36,7 @@ public final class AetherPlayerEngine: ApplePlayer {
     private var speed: Float = 1, wantsPlay = false, pendingSeek: Double?, failure: String?
     private var view: AetherPlayerView?, contentMode = VideoContentMode.fit
     private var picture: PictureInPicture?, pictureSource: ObjectIdentifier?
+    private var source: MediaSource?, reselects: (@MainActor (AetherEngine) -> Void)?
     private var bitmaps: [Int: SubtitleBitmap] = [:], bitmapsMade = 0
 
     /// `backgroundPlayback` needs `UIBackgroundModes: [audio]` in the app's Info.plist, and so does picture in picture.
@@ -90,12 +91,12 @@ public final class AetherPlayerEngine: ApplePlayer {
             case .paused: s.state = .paused
             case .seeking: break
             case .ended:
-                if options.loops && wantsPlay { startOver() }
-                s.state = startsOver == nil ? .ended : .buffering
+                if loading == nil && options.loops && wantsPlay { startOver(at: 0) }
+                s.state = loading == nil ? .ended : .buffering
             case .error(let message): s.state = .failed(message)
             }
         }
-        if engine.state != .idle && engine.state != .loading {
+        if engine.state != .idle && engine.state != .loading && !(engine.state == .ended && loading != nil) {
             s.positionMs = ms(engine.seekTarget ?? engine.clock.currentTime)
             s.durationMs = ms(engine.duration)
             s.bufferedMs = ms(engine.clock.bufferedPosition)
@@ -147,72 +148,80 @@ public final class AetherPlayerEngine: ApplePlayer {
 
     // MARK: VideoPlayerEngine
 
-    public func open(_ source: MediaSource) {
-        MainActor.assumeIsolated {
-            guard let engine else { return }
-            loading?.cancel(); loading = nil; startsOver?.cancel(); startsOver = nil
-            failure = nil; pendingSeek = nil; wantsPlay = true; bitmaps = [:]
-            var s = PlaybackSnapshot(); s.speed = speed; s.isMuted = snapshot.value.isMuted; s.isFullScreen = snapshot.value.isFullScreen; s.state = .buffering
-            @MainActor func fail(_ message: String) { engine.stop(); failure = message; s.state = .failed(message); snapshot.value = s }
-            if source.preferredBackend == .mpv { return fail(PlayerBackendPreference.mpvUnavailable) }
-            guard let url = mediaURL(source.url) else { return fail("No such address: \(source.url)") }
-            var load = LoadOptions()
-            load.httpHeaders = source.headers
-            load.externalSubtitles = source.subtitles.compactMap { file in
-                mediaURL(file.url).map { ExternalSubtitleTrack(url: $0, name: file.label.isEmpty ? nil : file.label, language: file.language.isEmpty ? nil : file.language) }
+    public func open(_ source: MediaSource) { MainActor.assumeIsolated { mount(source) } }
+
+    @MainActor private func mount(_ source: MediaSource) {
+        guard let engine else { return }
+        self.source = source; reselects = nil
+        loading?.cancel(); loading = nil
+        failure = nil; pendingSeek = nil; wantsPlay = true; bitmaps = [:]
+        var s = PlaybackSnapshot(); s.speed = speed; s.isMuted = snapshot.value.isMuted; s.isFullScreen = snapshot.value.isFullScreen; s.state = .buffering
+        @MainActor func fail(_ message: String) { engine.stop(); failure = message; s.state = .failed(message); snapshot.value = s }
+        if source.preferredBackend == .mpv { return fail(PlayerBackendPreference.mpvUnavailable) }
+        guard let url = mediaURL(source.url) else { return fail("No such address: \(source.url)") }
+        var load = LoadOptions()
+        load.httpHeaders = source.headers
+        load.externalSubtitles = source.subtitles.compactMap { file in
+            mediaURL(file.url).map { ExternalSubtitleTrack(url: $0, name: file.label.isEmpty ? nil : file.label, language: file.language.isEmpty ? nil : file.language) }
+        }
+        if !source.title.isEmpty {
+            engine.setNowPlayingInfo([MPMediaItemPropertyTitle: source.title])
+            let title = AVMutableMetadataItem()
+            title.identifier = .commonIdentifierTitle; title.value = source.title as NSString; title.extendedLanguageTag = "und"
+            engine.setExternalMetadata([title])
+        } else { engine.setNowPlayingInfo([:]); engine.setExternalMetadata([]) }
+        snapshot.value = s
+        let start = source.startPositionMs > 0 ? Double(source.startPositionMs) / 1000 : nil
+        loading = Task { @MainActor [weak self, load] in
+            var message: String?
+            do { try await engine.load(url: url, startPosition: start, options: load) }
+            catch is CancellationError { return }
+            catch { message = error.localizedDescription }
+            guard let self, !Task.isCancelled else { return }
+            self.loading = nil
+            if let message { self.failure = message }
+            else {
+                self.reselects?(engine); self.reselects = nil
+                if self.speed != 1 { engine.setRate(self.speed) }
+                if self.wantsPlay { engine.play() } else { engine.pause() }
+                if let at = self.pendingSeek { self.pendingSeek = nil; await engine.seek(to: at) }
             }
-            if !source.title.isEmpty {
-                engine.setNowPlayingInfo([MPMediaItemPropertyTitle: source.title])
-                let title = AVMutableMetadataItem()
-                title.identifier = .commonIdentifierTitle; title.value = source.title as NSString; title.extendedLanguageTag = "und"
-                engine.setExternalMetadata([title])
-            } else { engine.setNowPlayingInfo([:]); engine.setExternalMetadata([]) }
-            snapshot.value = s
-            let start = source.startPositionMs > 0 ? Double(source.startPositionMs) / 1000 : nil
-            loading = Task { @MainActor [weak self, load] in
-                var message: String?
-                do { try await engine.load(url: url, startPosition: start, options: load) }
-                catch is CancellationError { return }
-                catch { message = error.localizedDescription }
-                guard let self, !Task.isCancelled else { return }
-                self.loading = nil
-                if let message { self.failure = message }
-                else {
-                    if self.speed != 1 { engine.setRate(self.speed) }
-                    if self.wantsPlay { engine.play() } else { engine.pause() }
-                    if let at = self.pendingSeek { self.pendingSeek = nil; await engine.seek(to: at) }
-                }
-                self.update()
-            }
+            self.update()
         }
     }
     public func play() {
         MainActor.assumeIsolated {
             wantsPlay = true
-            if engine?.state == .ended { startOver() } else { engine?.play() }
+            if engine?.state == .ended && loading == nil { startOver(at: 0) } else { engine?.play() }
             update()
         }
     }
     public func pause() { MainActor.assumeIsolated { wantsPlay = false; engine?.pause(); update() } }
 
-    /// The engine takes its end for final, and `play` does nothing there: back to the start first.
-    private var startsOver: Task<Void, Never>?
-    @MainActor private func startOver() {
-        guard let engine, startsOver == nil else { return }
-        startsOver = Task { @MainActor [weak self] in
-            await engine.seek(to: 0)
-            guard let self else { return }
-            self.startsOver = nil
-            if Task.isCancelled { return }
-            if self.wantsPlay { engine.play() }
-            self.update()
+    /// The engine takes its end for final: `play` and `seek` do nothing there, and the source is loaded again to play once more.
+    @MainActor private func startOver(at seconds: Double) {
+        guard let engine, var again = source else { return }
+        again.startPositionMs = Int64(seconds * 1000)
+        let before = snapshot.value, wants = wantsPlay
+        let audio = engine.activeAudioTrackIndex, subtitle = engine.activeSubtitleTrackIndex
+        engine.prepareForItemReplacement()          // the last picture stays till the first one is there
+        mount(again)
+        wantsPlay = wants
+        reselects = { engine in
+            if let audio, audio != engine.activeAudioTrackIndex, engine.audioTracks.contains(where: { $0.id == audio }) { engine.selectAudioTrack(index: audio) }
+            guard subtitle != engine.activeSubtitleTrackIndex else { return }
+            if let subtitle { engine.selectSubtitleTrack(index: subtitle) } else { engine.clearSubtitle() }
         }
+        // It is the same video: its size, length and tracks stay on show.
+        var s = before
+        s.state = .buffering; s.positionMs = again.startPositionMs; s.bufferedMs = 0; s.cues = []
+        if failure == nil { snapshot.value = s }
     }
     public func seek(toMs: Int64) {
         MainActor.assumeIsolated {
             guard let engine, failure == nil else { return }
             let at = Double(toMs) / 1000
-            if loading != nil { pendingSeek = at } else { Task { @MainActor in await engine.seek(to: at) } }
+            if loading != nil { pendingSeek = at } else if engine.state == .ended { startOver(at: max(at, 0)) } else { Task { @MainActor in await engine.seek(to: at) } }
             snapshot.value.positionMs = toMs
         }
     }
@@ -285,7 +294,7 @@ public final class AetherPlayerEngine: ApplePlayer {
 
     public func release() {
         MainActor.assumeIsolated {
-            loading?.cancel(); loading = nil; startsOver?.cancel(); startsOver = nil
+            loading?.cancel(); loading = nil
             watching = []
             picture?.controller.stopPictureInPicture(); picture = nil; pictureSource = nil
             if let view { engine?.unbind(view: view); view.removeFromSuperview() }

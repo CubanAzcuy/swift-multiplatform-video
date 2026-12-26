@@ -64,6 +64,10 @@ final class ApplePlayerTests: XCTestCase {
         wait("ends: \(e.snapshot.value)") { e.snapshot.value.state == .ended }
         e.play()
         wait("starts over: \(e.snapshot.value)") { e.snapshot.value.state == .playing && e.snapshot.value.positionMs < 5_000 }
+        e.seek(toMs: e.snapshot.value.durationMs - 700)
+        wait("ends again: \(e.snapshot.value)") { e.snapshot.value.state == .ended }
+        e.seek(toMs: 6_000)
+        wait("goes on from there: \(e.snapshot.value)") { e.snapshot.value.state == .playing && (5_500..<12_000).contains(e.snapshot.value.positionMs) }
     }
 
     func testALoopStartsOver() {
