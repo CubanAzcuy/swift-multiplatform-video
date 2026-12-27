@@ -42,8 +42,10 @@ public func TvVideoPlayer(engine: any VideoPlayerEngine, title: String, subtitle
     Box(modifier.background(Color(0xFF000000)), file: file, line: line, column: column) {
         VideoSurface(engine: engine, modifier: Modifier.empty.fillMaxSize(), contentMode: contentMode)
         SubtitlePictures(engine: engine, contentMode: contentMode, modifier: Modifier.empty.fillMaxSize())
-        SubtitleOverlay(engine: engine, modifier: Modifier.empty.align(.bottomCenter).padding(EdgeInsets(horizontal: 48, vertical: 40)))
-        TvPlayerControls(engine: engine, title: title, subtitle: subtitle)
+        let c = remember(ObjectIdentifier(engine)) { TvControls(engine) }
+        Controls(c, title, subtitle, .empty)
+        // Over the controls' shade, and above their buttons while those show.
+        SubtitleOverlay(engine: engine, modifier: Modifier.empty.align(.bottomCenter).padding(EdgeInsets(start: 48, top: 0, end: 48, bottom: c.state.value.isVisible ? 128 : 40)))
     }
 }
 
@@ -104,6 +106,12 @@ final class TvControls {
 public func TvPlayerControls(engine: any VideoPlayerEngine, title: String, subtitle: String = "", modifier: Modifier = .empty,
                              file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let c = remember(ObjectIdentifier(engine)) { TvControls(engine) }
+    Controls(c, title, subtitle, modifier, file: file, line: line, column: column)
+}
+
+@Composable
+private func Controls(_ c: TvControls, _ title: String, _ subtitle: String, _ modifier: Modifier, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+    let engine = c.engine
     // Only these change what is composed here; the position is read where it is drawn.
     let status = remember(ObjectIdentifier(engine)) { derivedStateOf { engine.snapshot.value.state } }
     let s = c.state.value, playback = status.value
@@ -195,11 +203,11 @@ private func Bar(_ c: TvControls) {
     let length = remember(ObjectIdentifier(c.engine)) { derivedStateOf { c.engine.snapshot.value.durationMs } }
     let accent = MaterialThemeValues.colorScheme.primary, rtl = c.rtl
     guard length.value > 0 else { return }
-    Canvas(Modifier.empty.fillMaxWidth().height(20).focusRequester(c.bar).onFocusChanged { c.onBar = $0.isFocused; focused.value = $0.isFocused }.focusable()
+    Canvas(Modifier.empty.fillMaxWidth().height(20).focusRequester(c.bar).focusProperties { $0.down = c.buttons }.onFocusChanged { c.onBar = $0.isFocused; focused.value = $0.isFocused }.focusable()
             .semantics { $0.contentDescription = "Position" }) { d in
         let s = c.engine.snapshot.value, on = focused.value, thick: CGFloat = on ? 6 : 4, w = d.size.width, mid = d.size.height / 2
         let at = w * CGFloat(PlaybackTime.fraction(c.state.value.target ?? s.positionMs, s.durationMs))
-        for (length, color) in [(w, Color(0x55FFFFFF)), (w * CGFloat(PlaybackTime.fraction(s.bufferedMs, s.durationMs)), Color(0x88FFFFFF)), (at, accent)] where length > 0 {
+        for (length, color) in [(w, Color(0x33FFFFFF)), (w * CGFloat(PlaybackTime.fraction(s.bufferedMs, s.durationMs)), Color(0x4DFFFFFF)), (at, accent)] where length > 0 {
             d.drawRoundRect(color, topLeft: CGPoint(x: rtl ? w - length : 0, y: mid - thick / 2), size: CGSize(width: length, height: thick), cornerRadius: thick / 2)
         }
         if on { d.drawCircle(.white, radius: 8, center: CGPoint(x: rtl ? w - at : at, y: mid)) }
@@ -227,7 +235,7 @@ private func choices(_ panel: TvPanel, _ engine: any VideoPlayerEngine) -> [TvCh
 private func Panel(_ c: TvControls, _ panel: TvPanel, _ modifier: Modifier) {
     let first = remember { FocusRequester() }
     let list = choices(panel, c.engine), selected = list.firstIndex { $0.isSelected } ?? 0
-    Surface(modifier.fillMaxHeight().width(320).focusProperties { $0.onExit = { $0.cancelFocusChange() } }.focusGroup(), shape: .rectangle,
+    Surface(modifier.fillMaxHeight().width(320).focusProperties { $0.onExit = { if c.state.value.panel != nil { $0.cancelFocusChange() } } }.focusGroup(), shape: .rectangle,
             colors: SurfaceDefaults.colors(containerColor: MaterialThemeValues.colorScheme.surfaceVariant)) {
         Column(Modifier.empty.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal: 24, vertical: 32), spacing: 8) {
             Text(panel == .subtitles ? "Subtitles" : panel == .audio ? "Audio" : "Speed", modifier: Modifier.empty.padding(horizontal: 16, vertical: 8), style: MaterialThemeValues.typography.titleLarge)
