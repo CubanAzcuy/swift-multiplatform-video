@@ -34,10 +34,14 @@ public struct PlayerOptions: Hashable, Sendable {
     public var bufferBytes: Int?
     /// Android: how much of what was played is kept, so that going back over it fetches nothing. nil: nothing is kept.
     public var backBufferMs: Int?
+    /// false: nothing outside the app goes back in the video, not media keys, Assistant, headphones or picture in picture. Going forward,
+    /// play and pause still work (in picture in picture on Apple only play and pause), except where AetherEngine plays (iPhone, iPad, Apple TV): it takes all of the system's commands or
+    /// none, so there it takes none. The app's own controls and `seek` aren't affected.
+    public var sessionGoesBack: Bool
     public init(mediaSession: Bool = false, backgroundPlayback: Bool = false, pictureInPicture: Bool = false, loops: Bool = false, muted: Bool = false,
-                bufferBytes: Int? = nil, backBufferMs: Int? = nil) {
+                bufferBytes: Int? = nil, backBufferMs: Int? = nil, sessionGoesBack: Bool = true) {
         self.mediaSession = mediaSession || backgroundPlayback; self.backgroundPlayback = backgroundPlayback; self.pictureInPicture = pictureInPicture
         self.loops = loops; self.muted = muted
-        self.bufferBytes = bufferBytes; self.backBufferMs = backBufferMs
+        self.bufferBytes = bufferBytes; self.backBufferMs = backBufferMs; self.sessionGoesBack = sessionGoesBack
     }
 }

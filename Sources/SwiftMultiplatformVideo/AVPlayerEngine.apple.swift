@@ -88,9 +88,11 @@ public final class AVPlayerEngine: ApplePlayer {
         on(c.togglePlayPauseCommand) { e, _ in e.togglePlayPause() }
         c.skipForwardCommand.preferredIntervals = [10]; c.skipBackwardCommand.preferredIntervals = [10]
         on(c.skipForwardCommand) { e, _ in e.skip(byMs: 10_000) }
-        on(c.skipBackwardCommand) { e, _ in e.skip(byMs: -10_000) }
+        if options.sessionGoesBack { on(c.skipBackwardCommand) { e, _ in e.skip(byMs: -10_000) } } else { c.skipBackwardCommand.isEnabled = false }
         on(c.changePlaybackPositionCommand) { e, event in
-            if let p = event as? MPChangePlaybackPositionCommandEvent { e.seek(toMs: Int64(p.positionTime * 1000)) }
+            guard let p = event as? MPChangePlaybackPositionCommandEvent else { return }
+            let to = Int64(p.positionTime * 1000)
+            if e.options.sessionGoesBack || to >= e.snapshot.value.positionMs { e.seek(toMs: to) }
         }
         session = s
     }
@@ -214,7 +216,9 @@ public final class AVPlayerEngine: ApplePlayer {
         layer.videoGravity = contentMode.gravity
         if layer.player !== player { layer.player = player }
         guard supportsPictureInPicture, picture?.controller.playerLayer !== layer else { return }
-        picture = PictureInPicture(AVPictureInPictureController(playerLayer: layer)) { [weak self] _ in self?.update() }
+        let controller = AVPictureInPictureController(playerLayer: layer)
+        controller?.requiresLinearPlayback = !options.sessionGoesBack        // its skip buttons go away, forward too
+        picture = PictureInPicture(controller) { [weak self] _ in self?.update() }
     }
     func detach(_ surface: PlayerSurfaceView) {
         guard let layer = surface.subviews.first?.layer as? AVPlayerLayer else { return }

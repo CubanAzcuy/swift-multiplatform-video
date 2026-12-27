@@ -64,10 +64,11 @@ public final class AetherPlayerEngine: ApplePlayer {
         if options.muted { engine.volume = 0 }
         engine.backgroundPlaybackEnabled = options.backgroundPlayback || options.pictureInPicture
         if options.mediaSession || options.backgroundPlayback {
-            engine.ownsAudioNowPlaying = true
-            engine.ownsSoftwareNowPlaying = true
+            // These two bring the commands with them.
+            engine.ownsAudioNowPlaying = options.sessionGoesBack
+            engine.ownsSoftwareNowPlaying = options.sessionGoesBack
             engine.ownsVideoNowPlayingSession = true
-            engine.ownsVideoNowPlayingCommands = true
+            engine.ownsVideoNowPlayingCommands = options.sessionGoesBack
         }
         // Both say "will change", so they are read on the next turn of the main thread.
         watching = [engine.objectWillChange.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.changed() },
@@ -287,6 +288,7 @@ public final class AetherPlayerEngine: ApplePlayer {
         guard source != pictureSource else { return }
         pictureSource = source
         let controller = software.map { $0.makePictureInPictureController() } ?? native.flatMap { AVPictureInPictureController(playerLayer: $0) }
+        controller?.requiresLinearPlayback = !options.sessionGoesBack        // its skip buttons go away, forward too
         picture = PictureInPicture(controller) { [weak self] on in
             MainActor.assumeIsolated { self?.engine?.pictureInPictureActive = on; self?.update() }
         }

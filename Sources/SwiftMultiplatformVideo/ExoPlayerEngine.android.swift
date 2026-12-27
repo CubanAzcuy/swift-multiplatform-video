@@ -34,6 +34,7 @@ public final class ExoPlayerEngine: VideoPlayerEngine {
         if options.bufferBytes != nil || options.backBufferMs != nil {
             player.call("setBuffers", .int(Int32(clamping: options.bufferBytes ?? 0)), .int(Int32(clamping: options.backBufferMs ?? 0)))
         }
+        if !options.sessionGoesBack { player.call("setSessionGoesBack", .bool(false)) }
         if let l = JavaObject.listener("dev.swiftmultiplatform.player.SwiftPlayer$Listener", { [weak self] method, args in self?.event(method, args); return nil }) {
             player.call("setListener", .object(l))
         }
