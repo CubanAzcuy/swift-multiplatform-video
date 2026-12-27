@@ -58,7 +58,7 @@ public struct MediaTrack: Identifiable, Equatable, Sendable {
     public var codec = ""
     /// 0 when it isn't known.
     public var channels = 0
-    /// What the file says of the track.
+    /// What the file says of the track. On Android only Matroska files (.mkv, .webm) are asked: in an MP4 both are false.
     public var isDefault = false, isForced = false
     /// The track in its file. iPhone, iPad and Apple TV: FFmpeg's stream index, which counts from 0. Android: the number the file gives it
     /// (Matroska's track number, MP4's track id), which mostly counts from 1. Empty when it isn't known, as with AVPlayer.
