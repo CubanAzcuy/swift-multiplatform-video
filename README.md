@@ -41,6 +41,7 @@ Needs iOS 17.4, tvOS 17.4 or macOS 14.4 and later.
 - `PlayerOptions`: media session, playing in the background, picture in picture, repeating, sound off. On Android also how much of a video is held in memory
   (`bufferBytes`) and how much of the played part is kept (`backBufferMs`): a TV box may give an app less memory than the player takes.
   `sessionGoesBack: false` keeps media keys and the like from going back in the video, for an app that sells or limits time.
+- `seek(toMs:exact:)`: exactly, or to a place nearby that shows sooner, for winding. `setVolume`: the player's own volume, 0 to 1.
 - `MediaTrack`: a sound or subtitle track, with its codec, channels, default and forced marks and its number in the file, to find the same track
   on a media server.
 - `DeviceMedia(context:)`, Android only: the formats the device decodes and whether in hardware, the sound it passes on over HDMI, the HDR

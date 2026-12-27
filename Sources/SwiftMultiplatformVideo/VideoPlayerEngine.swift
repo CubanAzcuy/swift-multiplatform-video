@@ -106,6 +106,8 @@ public struct PlaybackSnapshot: Equatable, Sendable {
     public var videoWidth = 0, videoHeight = 0
     public var cues: [SubtitleCue] = []
     public var isMuted = false
+    /// The player's own, 0 to 1, beside the device's. It stays while the player is muted.
+    public var volume: Float = 1
     public var isPictureInPicture = false
     public var isFullScreen = false
     public init() {}
@@ -127,9 +129,14 @@ public protocol VideoPlayerEngine: AnyObject {
     func play()
     func pause()
     func seek(toMs: Int64)
+    /// `exact` false: to a place nearby that shows sooner (a keyframe), for winding through a video. Where a player can only seek
+    /// exactly it does that.
+    func seek(toMs: Int64, exact: Bool)
     func setSpeed(_ speed: Float)
     /// Without sound a player doesn't interrupt what else is heard.
     func setMuted(_ muted: Bool)
+    /// 0 to 1. A muted player stays muted.
+    func setVolume(_ volume: Float)
     /// `id` nil: no subtitles, or the player's own choice for audio and video.
     func selectTrack(_ kind: TrackKind, id: String?)
     var supportsPictureInPicture: Bool { get }
@@ -142,6 +149,8 @@ public protocol VideoPlayerEngine: AnyObject {
 public extension VideoPlayerEngine {
     var supportsPictureInPicture: Bool { false }
     func enterPictureInPicture() {}
+    func seek(toMs: Int64, exact: Bool) { seek(toMs: toMs) }
+    func setVolume(_ volume: Float) {}
     func setFullScreen(_ on: Bool) { var s = snapshot.value; s.isFullScreen = on; snapshot.value = s }
     func togglePlayPause() { if snapshot.value.isPlayingOrBuffering { pause() } else { play() } }
     /// Forwards or back, kept inside the video.

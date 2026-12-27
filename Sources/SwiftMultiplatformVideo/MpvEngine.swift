@@ -18,6 +18,13 @@
 //
 // This half has no libmpv in it: the engine talks to an `MpvClient`, which is `MpvLibrary` where there is libmpv and a fake in tests.
 import Dispatch
+#if canImport(Glibc)
+import Glibc
+#elseif canImport(Android)
+import Android
+#elseif canImport(Darwin)
+import Darwin
+#endif
 import SwiftMultiplatformRuntime
 
 /// A decoded picture: `width * height * 4` bytes, red green blue and an unused 255.
@@ -67,7 +74,7 @@ final class MpvLink: @unchecked Sendable {
         let commands = MpvSession.openCommands(source, file: client.file)
         for (i, c) in commands.enumerated() { client.command(c, reply: i == commands.count - 1 ? generation : 0) }
     }
-    func seek(toMs: Int64) { perform(lock { session.seek(toMs: toMs) }) }
+    func seek(toMs: Int64, exact: Bool = true) { perform(lock { session.seek(toMs: toMs, exact: exact) }) }
 
     private func perform(_ actions: [MpvAction]) {
         for action in actions {
@@ -116,7 +123,7 @@ public final class MpvEngine: VideoPlayerEngine {
     public func open(_ source: MediaSource) {
         guard client != nil else { return }
         var s = PlaybackSnapshot()
-        s.speed = snapshot.value.speed; s.isMuted = snapshot.value.isMuted; s.isFullScreen = snapshot.value.isFullScreen; s.state = .buffering
+        s.speed = snapshot.value.speed; s.isMuted = snapshot.value.isMuted; s.volume = snapshot.value.volume; s.isFullScreen = snapshot.value.isFullScreen; s.state = .buffering
         snapshot.value = s
         link.open(source)
     }
@@ -126,13 +133,19 @@ public final class MpvEngine: VideoPlayerEngine {
         set("pause", "no")
     }
     public func pause() { set("pause", "yes") }
-    public func seek(toMs: Int64) {
+    public func seek(toMs: Int64) { seek(toMs: toMs, exact: true) }
+    public func seek(toMs: Int64, exact: Bool) {
         guard client != nil, link.current.generation > 0 else { return }
-        link.seek(toMs: max(0, toMs))
+        link.seek(toMs: max(0, toMs), exact: exact)
         snapshot.value.positionMs = max(0, toMs)
     }
     public func setSpeed(_ speed: Float) { set("speed", "\(speed)"); snapshot.value.speed = speed }
     public func setMuted(_ muted: Bool) { set("mute", muted ? "yes" : "no"); snapshot.value.isMuted = muted }
+    public func setVolume(_ volume: Float) {
+        let v = min(max(volume, 0), 1)
+        // mpv's scale is cubic: its 50 sounds an eighth as loud as its 100. The other players' are straight.
+        set("volume", "\(cbrt(Double(v)) * 100)"); snapshot.value.volume = v
+    }
     public func selectTrack(_ kind: TrackKind, id: String?) {
         set(kind == .audio ? "aid" : kind == .subtitle ? "sid" : "vid", id ?? (kind == .subtitle ? "no" : "auto"))
     }

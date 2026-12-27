@@ -126,6 +126,15 @@ final class MpvEventTests: XCTestCase {
         XCTAssertEqual(snapshot.state, .playing)
     }
 
+    func testAQuickSeekGoesToAKeyframe() {
+        make()
+        play()
+        _ = mpv.sent()
+        engine.seek(toMs: 5_000, exact: false)
+        XCTAssertEqual(mpv.sent(), [["seek", "5.0", "absolute+keyframes"]])
+        XCTAssertEqual(snapshot.positionMs, 5_000)
+    }
+
     func testASeekBeforeTheFileIsReadWaits() {
         make()
         engine.open(MediaSource("/a.mkv"))

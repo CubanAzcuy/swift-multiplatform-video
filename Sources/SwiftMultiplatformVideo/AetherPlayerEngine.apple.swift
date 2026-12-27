@@ -159,7 +159,7 @@ public final class AetherPlayerEngine: ApplePlayer {
         self.source = source; reselects = nil
         loading?.cancel(); loading = nil
         failure = nil; pendingSeek = nil; wantsPlay = true; bitmaps = [:]
-        var s = PlaybackSnapshot(); s.speed = speed; s.isMuted = snapshot.value.isMuted; s.isFullScreen = snapshot.value.isFullScreen; s.state = .buffering
+        var s = PlaybackSnapshot(); s.speed = speed; s.isMuted = snapshot.value.isMuted; s.volume = snapshot.value.volume; s.isFullScreen = snapshot.value.isFullScreen; s.state = .buffering
         @MainActor func fail(_ message: String) { engine.stop(); failure = message; s.state = .failed(message); snapshot.value = s }
         if source.preferredBackend == .mpv { return fail(PlayerBackendPreference.mpvUnavailable) }
         guard let url = mediaURL(source.url) else { return fail("No such address: \(source.url)") }
@@ -221,11 +221,13 @@ public final class AetherPlayerEngine: ApplePlayer {
         s.state = .buffering; s.positionMs = again.startPositionMs; s.bufferedMs = 0; s.cues = []
         if failure == nil { snapshot.value = s }
     }
-    public func seek(toMs: Int64) {
+    public func seek(toMs: Int64) { seek(toMs: toMs, exact: true) }
+    /// The engine seeks exactly in most cases anyway; only its software decoder for AV1 is quicker without.
+    public func seek(toMs: Int64, exact: Bool) {
         MainActor.assumeIsolated {
             guard let engine, failure == nil else { return }
             let at = Double(toMs) / 1000
-            if loading != nil { pendingSeek = at } else if engine.state == .ended { startOver(at: max(at, 0)) } else { Task { @MainActor in await engine.seek(to: at) } }
+            if loading != nil { pendingSeek = at } else if engine.state == .ended { startOver(at: max(at, 0)) } else { Task { @MainActor in await engine.seek(to: at, exact: exact) } }
             snapshot.value.positionMs = toMs
         }
     }
@@ -236,10 +238,16 @@ public final class AetherPlayerEngine: ApplePlayer {
             update()
         }
     }
+    public func setVolume(_ volume: Float) {
+        MainActor.assumeIsolated {
+            snapshot.value.volume = min(max(volume, 0), 1)
+            if !snapshot.value.isMuted { engine?.volume = snapshot.value.volume }
+        }
+    }
     public func setMuted(_ muted: Bool) {
         MainActor.assumeIsolated {
             snapshot.value.isMuted = muted
-            engine?.volume = muted ? 0 : 1
+            engine?.volume = muted ? 0 : snapshot.value.volume
             engine?.nativeAudioSessionActivationEnabled = !muted
             if !muted && wantsPlay { try? AVAudioSession.sharedInstance().setActive(true) }
         }

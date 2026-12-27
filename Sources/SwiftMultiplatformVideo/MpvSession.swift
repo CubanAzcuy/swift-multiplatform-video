@@ -86,12 +86,12 @@ struct MpvSession {
     }
 
     /// Before the file is read mpv can't seek; the place is kept until it is.
-    mutating func seek(toMs: Int64) -> [MpvAction] {
+    mutating func seek(toMs: Int64, exact: Bool = true) -> [MpvAction] {
         if !isLoaded { pendingSeek = toMs; return [] }
         seeking = true; ended = false; time = Double(toMs) / 1000
-        return [.command(Self.seekCommand(toMs))]
+        return [.command(Self.seekCommand(toMs, exact: exact))]
     }
-    private static func seekCommand(_ ms: Int64) -> [String] { ["seek", "\(Double(ms) / 1000)", "absolute+exact"] }
+    private static func seekCommand(_ ms: Int64, exact: Bool = true) -> [String] { ["seek", "\(Double(ms) / 1000)", exact ? "absolute+exact" : "absolute+keyframes"] }
 
     mutating func handle(_ event: MpvEvent) -> [MpvAction] {
         switch event {

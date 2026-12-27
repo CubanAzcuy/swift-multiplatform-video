@@ -59,6 +59,12 @@ final class ApplePlayerTests: XCTestCase {
         if let player = e.avPlayer { XCTAssertEqual(player.audiovisualBackgroundPlaybackPolicy, .continuesIfPossible) }
         e.pause()
         wait("pauses: \(e.snapshot.value)") { e.snapshot.value.state == .paused }
+        e.setVolume(0.4); e.setMuted(true); e.setVolume(3); e.setMuted(false)
+        XCTAssertEqual(e.snapshot.value.volume, 1); XCTAssertFalse(e.snapshot.value.isMuted)
+        e.setVolume(0.4)
+        e.seek(toMs: 8_000, exact: false)
+        wait("near 8 s: \(e.snapshot.value)") { (3_000..<13_000).contains(e.snapshot.value.positionMs) && e.snapshot.value.state == .paused }
+        XCTAssertEqual(e.snapshot.value.volume, 0.4)
         e.seek(toMs: e.snapshot.value.durationMs - 700)
         e.play()
         wait("ends: \(e.snapshot.value)") { e.snapshot.value.state == .ended }

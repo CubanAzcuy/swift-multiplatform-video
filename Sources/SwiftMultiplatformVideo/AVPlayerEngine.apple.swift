@@ -173,7 +173,7 @@ public final class AVPlayerEngine: ApplePlayer {
         player.replaceCurrentItem(with: item)
         // Nothing of the item before shows: a pooled row would take its picture for this one's.
         var fresh = PlaybackSnapshot()
-        fresh.speed = speed; fresh.state = .buffering; fresh.isMuted = snapshot.value.isMuted
+        fresh.speed = speed; fresh.state = .buffering; fresh.isMuted = snapshot.value.isMuted; fresh.volume = snapshot.value.volume
         fresh.isFullScreen = snapshot.value.isFullScreen; fresh.isPictureInPicture = snapshot.value.isPictureInPicture
         snapshot.value = fresh
         loadTracks(item)
@@ -186,9 +186,10 @@ public final class AVPlayerEngine: ApplePlayer {
         wantsPlay = true; player.rate = speed; update()
     }
     public func pause() { wantsPlay = false; player.pause(); update() }
-    public func seek(toMs: Int64) {
+    public func seek(toMs: Int64) { seek(toMs: toMs, exact: true) }
+    public func seek(toMs: Int64, exact: Bool) {
         ended = false
-        player.seek(to: CMTime(value: toMs, timescale: 1000), toleranceBefore: .zero, toleranceAfter: .zero)
+        player.seek(to: CMTime(value: toMs, timescale: 1000), toleranceBefore: exact ? .zero : .positiveInfinity, toleranceAfter: exact ? .zero : .positiveInfinity)
         snapshot.value.positionMs = toMs
     }
     public func setSpeed(_ speed: Float) {
@@ -200,6 +201,7 @@ public final class AVPlayerEngine: ApplePlayer {
         player.isMuted = muted; snapshot.value.isMuted = muted
         if !muted, player.rate != 0 { activateAudio() }
     }
+    public func setVolume(_ volume: Float) { player.volume = min(max(volume, 0), 1); snapshot.value.volume = player.volume }
     public func selectTrack(_ kind: TrackKind, id: String?) {
         guard let item = player.currentItem, let group = groups[kind] else { return }
         if let id, let i = Int(id), group.options.indices.contains(i) { item.select(group.options[i], in: group) }
