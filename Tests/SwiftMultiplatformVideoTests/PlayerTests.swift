@@ -53,6 +53,12 @@ final class PlayerTests: XCTestCase {
         var s = PlaybackSnapshot(); s.tracks = t
         XCTAssertEqual(s.tracks(.audio).count, 1)
         XCTAssertEqual(Media3State.tracks(""), [])
+        let same = SubtitleLayout.media3("0.25\t0.8\t0.5\t0.1\t1920.0\t1080.0", videoWidth: 1280, videoHeight: 720)
+        XCTAssertEqual(same.map { [$0.x, $0.y, $0.width, $0.height] } ?? [], [0.25, 0.8, 0.5, 0.1])
+        // A film cut to 1920x800: what stood at 0.9 of the disc's picture stands in the bar below.
+        let wide = SubtitleLayout.media3("0.25\t0.9\t0.5\t0.05\t1920.0\t1080.0", videoWidth: 1920, videoHeight: 800)
+        XCTAssertEqual(wide?.y ?? 0, (0.9 * 1080 - 140) / 800, accuracy: 0.0001); XCTAssertEqual(wide?.height ?? 0, 54.0 / 800, accuracy: 0.0001)
+        XCTAssertNil(SubtitleLayout.media3("0.25\tNaN\t0.5", videoWidth: 1, videoHeight: 1))
         let known = Media3State.tracks("1\t1:0\ten\t1\tEnglish\n2\t2:0\tes\t0\tSpanish\n2\t3:0\t\t0\tTrack 3",
                                        details: "0:0\tvideo/avc\tavc1\t0\t1\t1\t0\n1:0\taudio/eac3-joc\t\t6\t1\t2\t0\n2:0\tapplication/x-subrip\t\t0\t2\t\t1")
         XCTAssertEqual(known.map(\.codec), ["eac3", "subrip", ""]); XCTAssertEqual(known.map(\.channels), [6, 0, 0])

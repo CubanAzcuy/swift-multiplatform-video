@@ -29,6 +29,6 @@ public func VideoSurface(engine: any VideoPlayerEngine, modifier: Modifier = .em
                 file: file, line: line, column: column)
 }
 
-/// Media3 hands over text only so far.
-func subtitleImage(_ bitmap: SubtitleBitmap) -> ImageBitmap? { nil }
+/// Android made the picture already.
+func subtitleImage(_ bitmap: SubtitleBitmap) -> ImageBitmap? { SubtitleImages.image(bitmap.id) }
 #endif

@@ -51,6 +51,12 @@ public enum SubtitleLayout {
         let tall = (Double(videoWidth) * canvasHeight / canvasWidth) / Double(videoHeight)
         return (x, (1 - tall) / 2 + y * tall, width, height * tall)
     }
+    /// SwiftPlayer.kt's line for a picture: x, y, width, height, the canvas's width and height.
+    static func media3(_ place: String, videoWidth: Int, videoHeight: Int) -> (x: Double, y: Double, width: Double, height: Double)? {
+        let p = place.split(separator: "\t").compactMap { Double($0) }
+        guard p.count == 6, p.allSatisfy(\.isFinite) else { return nil }
+        return onVideo(x: p[0], y: p[1], width: p[2], height: p[3], canvasWidth: p[4], canvasHeight: p[5], videoWidth: videoWidth, videoHeight: videoHeight)
+    }
 }
 
 /// Media3's numbers as the shared state.

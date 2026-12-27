@@ -44,6 +44,15 @@ public final class ExoPlayerEngine: VideoPlayerEngine {
     /// Why the last `open` was refused: Media3 still reports the old item afterwards.
     private var refused: String?
     private var trackDetails = ""
+    /// Those of the cue that comes next.
+    private var pictures: [SubtitleCue] = []
+
+    private func picture(_ bitmap: JavaObject, _ place: String, _ s: PlaybackSnapshot) -> SubtitleCue? {
+        guard let p = SubtitleLayout.media3(place, videoWidth: s.videoWidth, videoHeight: s.videoHeight), let image = bitmap.asImageBitmap() else { return nil }
+        // The pixels stay Android's: `subtitleImage` finds the picture by its number.
+        return SubtitleCue(bitmap: SubtitleBitmap(id: SubtitleImages.add(image, of: ObjectIdentifier(self)), width: image.width, height: image.height, rgba: [],
+                                                  x: p.x, y: p.y, displayWidth: p.width, displayHeight: p.height))
+    }
 
     private func event(_ method: String, _ a: [JavaValue]) {
         var s = snapshot.value
@@ -54,7 +63,12 @@ public final class ExoPlayerEngine: VideoPlayerEngine {
             s.speed = Float(a[5].double ?? 1); s.videoWidth = a[6].int ?? 0; s.videoHeight = a[7].int ?? 0; s.isFullScreen = a[8].bool ?? false
         case "onTrackDetails": trackDetails = a.first?.string ?? ""
         case "onTracks": s.tracks = Media3State.tracks(a.first?.string ?? "", details: trackDetails)
-        case "onCue": let t = a.first?.string ?? ""; s.cues = t.isEmpty ? [] : [SubtitleCue(t)]
+        case "onCuePicture" where a.count == 2: if let b = a[0].object, let cue = picture(b, a[1].string ?? "", s) { pictures.append(cue) }
+        case "onCue":
+            let t = a.first?.string ?? ""
+            s.cues = pictures + (t.isEmpty ? [] : [SubtitleCue(t)])
+            pictures = []
+            SubtitleImages.keep(s.cues, of: ObjectIdentifier(self))
         case "onPictureInPicture": s.isPictureInPicture = a.first?.bool ?? false
         default: return
         }
@@ -91,7 +105,21 @@ public final class ExoPlayerEngine: VideoPlayerEngine {
     public private(set) lazy var supportsPictureInPicture: Bool = options.pictureInPicture && player?.call("supportsPictureInPicture").bool == true
     public func enterPictureInPicture() { player?.call("enterPictureInPicture") }
     public func setFullScreen(_ on: Bool) { player?.call("setFullScreen", .bool(on)) }
-    public func release() { player?.call("release") }
+    public func release() { player?.call("release"); SubtitleImages.keep([], of: ObjectIdentifier(self)) }
+}
+
+/// The subtitle pictures on the screen, by the number in their `SubtitleBitmap`. Main thread only.
+enum SubtitleImages {
+    nonisolated(unsafe) private static var all: [Int: (image: ImageBitmap, owner: ObjectIdentifier)] = [:]
+    nonisolated(unsafe) private static var made = 0
+    static func add(_ image: ImageBitmap, of owner: ObjectIdentifier) -> Int { made += 1; all[made] = (image, owner); return made }
+    static func image(_ id: Int) -> ImageBitmap? { all[id]?.image }
+    /// Lets go of the owner's others. What is still drawn holds its picture itself.
+    static func keep(_ cues: [SubtitleCue], of owner: ObjectIdentifier) {
+        guard !all.isEmpty else { return }
+        let shown = Set(cues.compactMap { $0.bitmap?.id })
+        all = all.filter { $0.value.owner != owner || shown.contains($0.key) }
+    }
 }
 
 /// A player that lives as long as the place in the composition that asks for it.

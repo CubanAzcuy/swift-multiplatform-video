@@ -83,7 +83,7 @@ public struct SubtitleBitmap: Equatable, Sendable {
     /// Tells one picture from the next, so that each is made into an image once.
     public var id: Int
     public var width: Int, height: Int
-    /// `width * height * 4` bytes, red green blue alpha, premultiplied.
+    /// `width * height * 4` bytes, red green blue alpha, premultiplied. Empty on Android, where `SubtitlePictures` draws Android's own picture.
     public var rgba: [UInt8]
     /// Where it goes, as parts of the video picture (0 to 1 from its top left corner). It can reach past it, into the black bars.
     public var x: Double, y: Double, displayWidth: Double, displayHeight: Double
