@@ -71,7 +71,11 @@ public final class ExoPlayerEngine: VideoPlayerEngine {
     }
     public func play() { player?.call("play") }
     public func pause() { player?.call("pause") }
-    public func seek(toMs: Int64) { player?.call("seekTo", .long(toMs)) }
+    public func seek(toMs: Int64) {
+        player?.call("seekTo", .long(toMs))
+        // Shown at once, as the other players do; the next report may be a moment away.
+        if player != nil { snapshot.value.positionMs = toMs }
+    }
     public func setSpeed(_ speed: Float) { player?.call("setSpeed", .float(speed)) }
     public func setMuted(_ muted: Bool) { player?.call("setMuted", .bool(muted)); snapshot.value.isMuted = muted }
     public func selectTrack(_ kind: TrackKind, id: String?) { player?.call("selectTrack", .int(Int32(kind.rawValue)), id.map { .string($0) } ?? .null) }

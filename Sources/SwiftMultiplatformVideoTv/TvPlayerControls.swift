@@ -41,12 +41,22 @@ public func TvVideoPlayer(engine: any VideoPlayerEngine, title: String, subtitle
                           file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     Box(modifier.background(Color(0xFF000000)), file: file, line: line, column: column) {
         VideoSurface(engine: engine, modifier: Modifier.empty.fillMaxSize(), contentMode: contentMode)
-        SubtitlePictures(engine: engine, contentMode: contentMode, modifier: Modifier.empty.fillMaxSize())
+        Pictures(engine, contentMode)
         let c = remember(ObjectIdentifier(engine)) { TvControls(engine) }
         Controls(c, title, subtitle, .empty)
         // Over the controls' shade, and above their buttons while those show.
-        SubtitleOverlay(engine: engine, modifier: Modifier.empty.align(.bottomCenter).padding(EdgeInsets(start: 48, top: 0, end: 48, bottom: c.state.value.isVisible ? 128 : 40)))
+        Captions(c, Modifier.empty.align(.bottomCenter))
     }
+}
+
+// Each of these runs alone when the position moves on, not the player around it.
+@Composable
+private func Pictures(_ engine: any VideoPlayerEngine, _ contentMode: VideoContentMode) {
+    SubtitlePictures(engine: engine, contentMode: contentMode, modifier: Modifier.empty.fillMaxSize())
+}
+@Composable
+private func Captions(_ c: TvControls, _ modifier: Modifier) {
+    SubtitleOverlay(engine: c.engine, modifier: modifier.padding(EdgeInsets(start: 48, top: 0, end: 48, bottom: c.state.value.isVisible ? 128 : 40)))
 }
 
 /// What the controls remember, and what the keys do with it.
@@ -57,15 +67,23 @@ final class TvControls {
     /// The button that opened the panel gets the focus back.
     var opener: FocusRequester?
     var onBar = false, rtl = false
+    /// Keys whose press was the player's: letting go of them is too, or it would click the button that got the focus meanwhile.
+    private var taken = Set<PlayerKey>()
     /// Where the focus goes once what is to have it is there.
     var next = TvFocus.buttons
     init(_ engine: any VideoPlayerEngine) { self.engine = engine }
 
     func onKey(_ e: KeyEvent) -> Bool {
-        let key = playerKey(e.key), action = TvKeys.action(key, state: state.value, onBar: onBar, rtl: rtl)
-        guard e.type == .keyDown else { return action != .pass }
-        if key != .other { run(action, held: e.repeatCount > 0) }
-        return action != .pass
+        let key = playerKey(e.key)
+        if key == .other { return false }
+        guard e.type == .keyDown else { return taken.remove(key) != nil }
+        let held = e.repeatCount > 0, action = TvKeys.action(key, state: state.value, onBar: onBar, rtl: rtl)
+        // Still held after it did its work: not a press for what has the focus now.
+        if held, key == .center, taken.contains(key) { return true }
+        run(action, held: held)
+        if action == .pass { taken.remove(key); return false }
+        taken.insert(key)
+        return true
     }
     func run(_ action: TvKeyAction, held: Bool) {
         let wasVisible = state.value.isVisible
@@ -92,7 +110,8 @@ final class TvControls {
     func open(_ panel: TvPanel, from button: FocusRequester) { opener = button; state.value = state.value.opened(panel) }
     func closePanel() {
         state.value = state.value.closedPanel()
-        if let opener { _ = opener.requestFocus() }
+        // The button may have gone with its tracks.
+        if opener?.requestFocus() != true { _ = buttons.requestFocus() }
     }
     func pick(_ panel: TvPanel, _ choose: () -> Void) { choose(); closePanel() }
     func focusWhatIsShown() {
@@ -218,13 +237,12 @@ private func speedName(_ v: Float) -> String { v == v.rounded() ? "\(Int(v))x" :
 
 struct TvChoice { let id: String, title: String, isSelected: Bool, choose: () -> Void }
 
-private func choices(_ panel: TvPanel, _ engine: any VideoPlayerEngine) -> [TvChoice] {
-    let s = engine.snapshot.value
+private func choices(_ panel: TvPanel, _ engine: any VideoPlayerEngine, tracks all: [MediaTrack], speed: Float) -> [TvChoice] {
     switch panel {
-    case .speed: return speeds.map { v in TvChoice(id: "\(v)", title: speedName(v), isSelected: v == s.speed) { engine.setSpeed(v) } }
-    case .audio: return s.tracks(.audio).map { t in TvChoice(id: t.id, title: t.label, isSelected: t.isSelected) { engine.selectTrack(.audio, id: t.id) } }
+    case .speed: return speeds.map { v in TvChoice(id: "\(v)", title: speedName(v), isSelected: v == speed) { engine.setSpeed(v) } }
+    case .audio: return all.filter { $0.kind == .audio }.map { t in TvChoice(id: t.id, title: t.label, isSelected: t.isSelected) { engine.selectTrack(.audio, id: t.id) } }
     case .subtitles:
-        let tracks = s.tracks(.subtitle)
+        let tracks = all.filter { $0.kind == .subtitle }
         return [TvChoice(id: "", title: "Off", isSelected: !tracks.contains { $0.isSelected }) { engine.selectTrack(.subtitle, id: nil) }]
             + tracks.map { t in TvChoice(id: t.id, title: t.label, isSelected: t.isSelected) { engine.selectTrack(.subtitle, id: t.id) } }
     }
@@ -234,7 +252,9 @@ private func choices(_ panel: TvPanel, _ engine: any VideoPlayerEngine) -> [TvCh
 @Composable
 private func Panel(_ c: TvControls, _ panel: TvPanel, _ modifier: Modifier) {
     let first = remember { FocusRequester() }
-    let list = choices(panel, c.engine), selected = list.firstIndex { $0.isSelected } ?? 0
+    let tracks = remember(ObjectIdentifier(c.engine)) { derivedStateOf { c.engine.snapshot.value.tracks } }
+    let speed = remember(ObjectIdentifier(c.engine)) { derivedStateOf { c.engine.snapshot.value.speed } }
+    let list = choices(panel, c.engine, tracks: tracks.value, speed: speed.value), selected = list.firstIndex { $0.isSelected } ?? 0
     Surface(modifier.fillMaxHeight().width(320).focusProperties { $0.onExit = { if c.state.value.panel != nil { $0.cancelFocusChange() } } }.focusGroup(), shape: .rectangle,
             colors: SurfaceDefaults.colors(containerColor: MaterialThemeValues.colorScheme.surfaceVariant)) {
         Column(Modifier.empty.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal: 24, vertical: 32), spacing: 8) {
