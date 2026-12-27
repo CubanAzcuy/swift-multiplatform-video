@@ -28,7 +28,7 @@ let films = [
 
 @Composable
 func TvPlayerApp() {
-    let picked = remember { mutableStateOf<Int?>(nil) }
+    let picked = remember { mutableStateOf(Int?.none) }
     MaterialTheme(colorScheme: darkColorScheme()) {
         Surface(Modifier.empty.fillMaxSize(), shape: .rectangle) {
             if let i = picked.value { PlayerScreen(films[i]) { picked.value = nil } } else { FilmList { picked.value = $0 } }
