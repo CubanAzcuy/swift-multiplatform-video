@@ -38,7 +38,10 @@ Needs iOS 17.4, tvOS 17.4 or macOS 14.4 and later.
 - `TvVideoPlayer`, in `SwiftMultiplatformVideoTv`: the same for Android TV, with controls for a remote.
 - `VideoPlayerEngine`: play, pause, seek, speed, sound, tracks. Its `snapshot` is state that a composable can read.
 - `PooledVideo` and `VideoPlayerPool`: a few players shared by a long list of videos.
-- `PlayerOptions`: media session, playing in the background, picture in picture, repeating, sound off.
+- `PlayerOptions`: media session, playing in the background, picture in picture, repeating, sound off. On Android also how much of a video is held in memory
+  (`bufferBytes`) and how much of the played part is kept (`backBufferMs`): a TV box may give an app less memory than the player takes.
+- `DeviceMedia(context:)`, Android only: the formats the device decodes and whether in hardware, the sound it passes on over HDMI, the HDR
+  kinds the screen shows and the app's memory. For apps that ask a server for the right form of a video.
 
 ## Android TV
 
