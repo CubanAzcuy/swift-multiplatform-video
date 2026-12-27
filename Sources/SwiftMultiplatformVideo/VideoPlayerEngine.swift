@@ -53,6 +53,18 @@ public struct MediaTrack: Identifiable, Equatable, Sendable {
     public var label: String
     public var language: String
     public var isSelected: Bool
+    /// FFmpeg's name for the format, as media servers use it: `eac3`, `dts`, `subrip`, `hdmv_pgs_subtitle`. Empty when it isn't known;
+    /// one without a name here is given as the player has it.
+    public var codec = ""
+    /// 0 when it isn't known.
+    public var channels = 0
+    /// What the file says of the track.
+    public var isDefault = false, isForced = false
+    /// The track in its file. iPhone, iPad and Apple TV: FFmpeg's stream index, which counts from 0. Android: the number the file gives it
+    /// (Matroska's track number, MP4's track id), which mostly counts from 1. Empty when it isn't known, as with AVPlayer.
+    public var fileID = ""
+    /// From a subtitle file of its own (`MediaSource.subtitles`).
+    public var isExternal = false
     public init(id: String, kind: TrackKind, label: String, language: String = "", isSelected: Bool = false) {
         self.id = id; self.kind = kind; self.label = label; self.language = language; self.isSelected = isSelected
     }

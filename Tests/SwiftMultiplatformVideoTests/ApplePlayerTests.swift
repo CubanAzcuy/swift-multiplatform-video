@@ -150,6 +150,10 @@ final class ApplePlayerTests: XCTestCase {
         XCTAssertEqual(audio.count, 2, "\(audio)")
         XCTAssertEqual(subtitles.count, 2, "\(subtitles)")
         guard audio.count == 2, subtitles.count == 2 else { return }
+        #if canImport(AetherEngine) && !targetEnvironment(macCatalyst)
+        XCTAssertEqual((audio + subtitles).map(\.fileID), ["1", "2", "3", "4"]); XCTAssertEqual(audio.map(\.codec), ["aac", "aac"])
+        XCTAssertEqual(audio.map(\.isDefault), [true, false]); XCTAssertGreaterThan(audio[0].channels, 0)
+        #endif
         e.selectTrack(.audio, id: audio[1].id)
         wait("the second audio track: \(e.snapshot.value)") { e.snapshot.value.tracks(.audio).last?.isSelected == true && e.snapshot.value.state == .playing }
         e.seek(toMs: 1_000)

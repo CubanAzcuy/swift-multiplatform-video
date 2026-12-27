@@ -53,6 +53,11 @@ final class PlayerTests: XCTestCase {
         var s = PlaybackSnapshot(); s.tracks = t
         XCTAssertEqual(s.tracks(.audio).count, 1)
         XCTAssertEqual(Media3State.tracks(""), [])
+        let known = Media3State.tracks("1\t1:0\ten\t1\tEnglish\n2\t2:0\tes\t0\tSpanish\n2\t3:0\t\t0\tTrack 3",
+                                       details: "0:0\tvideo/avc\tavc1\t0\t1\t1\t0\n1:0\taudio/eac3-joc\t\t6\t1\t2\t0\n2:0\tapplication/x-subrip\t\t0\t2\t\t1")
+        XCTAssertEqual(known.map(\.codec), ["eac3", "subrip", ""]); XCTAssertEqual(known.map(\.channels), [6, 0, 0])
+        XCTAssertEqual(known.map(\.isDefault), [true, false, false]); XCTAssertEqual(known.map(\.isForced), [false, true, false])
+        XCTAssertEqual(known.map(\.fileID), ["2", "", ""]); XCTAssertEqual(known.map(\.isExternal), [false, true, false])
     }
     func testPictureCuesAndBackends() {
         XCTAssertEqual(MediaSource("a").preferredBackend, .auto)

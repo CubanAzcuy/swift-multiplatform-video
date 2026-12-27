@@ -72,6 +72,33 @@ public enum Media3State {
             return MediaTrack(id: String(p[1]), kind: kind, label: String(p[4]), language: String(p[2]), isSelected: p[3] == "1")
         }
     }
+    /// Puts what SwiftPlayer.kt says in `onTrackDetails` into the tracks. An older Kotlin half says nothing.
+    static func tracks(_ text: String, details: String) -> [MediaTrack] {
+        var known: [Substring: [Substring]] = [:]
+        for line in details.split(separator: "\n") {
+            let p = line.split(separator: "\t", omittingEmptySubsequences: false)
+            if p.count == 7 { known[p[0]] = p }
+        }
+        return tracks(text).map { track in
+            guard let p = known[Substring(track.id)] else { return track }
+            var t = track
+            t.codec = codec(mimeType: String(p[1])); t.channels = Int(p[3]) ?? 0
+            let flags = Int(p[4]) ?? 0
+            t.isDefault = flags & 1 != 0; t.isForced = flags & 2 != 0; t.fileID = String(p[5]); t.isExternal = p[6] == "1"
+            return t
+        }
+    }
+    /// FFmpeg's names for Media3's MIME types.
+    static func codec(mimeType: String) -> String { codecs[mimeType] ?? mimeType }
+    private static let codecs = [
+        "video/avc": "h264", "video/hevc": "hevc", "video/av01": "av1", "video/x-vnd.on2.vp9": "vp9", "video/x-vnd.on2.vp8": "vp8",
+        "video/mpeg2": "mpeg2video", "video/mp4v-es": "mpeg4", "video/wvc1": "vc1",
+        "audio/mp4a-latm": "aac", "audio/ac3": "ac3", "audio/eac3": "eac3", "audio/eac3-joc": "eac3", "audio/ac4": "ac4", "audio/true-hd": "truehd",
+        "audio/vnd.dts": "dts", "audio/vnd.dts.hd": "dts", "audio/vnd.dts.hd;profile=lbr": "dts", "audio/vnd.dts.uhd;profile=p2": "dts",
+        "audio/flac": "flac", "audio/opus": "opus", "audio/vorbis": "vorbis", "audio/mpeg": "mp3", "audio/mpeg-L2": "mp2", "audio/alac": "alac",
+        "application/x-subrip": "subrip", "text/vtt": "webvtt", "text/x-ssa": "ass", "application/pgs": "hdmv_pgs_subtitle",
+        "application/vobsub": "dvd_subtitle", "application/dvbsubs": "dvb_subtitle", "application/x-quicktime-tx3g": "mov_text", "application/ttml+xml": "ttml",
+    ]
 }
 
 /// The keys a remote or keyboard has for a player.

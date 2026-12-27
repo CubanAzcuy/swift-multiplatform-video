@@ -79,6 +79,12 @@ public final class AetherPlayerEngine: ApplePlayer {
 
     private func changed() { MainActor.assumeIsolated { update(); refreshPicture() } }
 
+    private func track(_ info: TrackInfo, _ kind: TrackKind, selected: Int?) -> MediaTrack {
+        var t = MediaTrack(id: "\(info.id)", kind: kind, label: info.name, language: info.language ?? "", isSelected: info.id == selected)
+        t.codec = info.codec; t.channels = info.channels; t.isDefault = info.isDefault; t.isForced = info.isForced; t.isExternal = info.isExternal
+        t.fileID = info.isExternal ? "" : t.id
+        return t
+    }
     @MainActor private func update() {
         guard let engine else { return }
         var s = snapshot.value
@@ -103,11 +109,8 @@ public final class AetherPlayerEngine: ApplePlayer {
             s.bufferedMs = ms(engine.clock.bufferedPosition)
         }
         s.videoWidth = Int(engine.sourceVideoWidth); s.videoHeight = Int(engine.sourceVideoHeight)
-        s.tracks = engine.audioTracks.map {
-            MediaTrack(id: "\($0.id)", kind: .audio, label: $0.name, language: $0.language ?? "", isSelected: $0.id == engine.activeAudioTrackIndex)
-        } + engine.subtitleTracks.map {
-            MediaTrack(id: "\($0.id)", kind: .subtitle, label: $0.name, language: $0.language ?? "", isSelected: $0.id == engine.activeSubtitleTrackIndex)
-        }
+        s.tracks = engine.audioTracks.map { track($0, .audio, selected: engine.activeAudioTrackIndex) }
+            + engine.subtitleTracks.map { track($0, .subtitle, selected: engine.activeSubtitleTrackIndex) }
         s.cues = cues(at: engine.clock.sourceTime)
         s.speed = speed
         s.isPictureInPicture = picture?.controller.isPictureInPictureActive ?? false

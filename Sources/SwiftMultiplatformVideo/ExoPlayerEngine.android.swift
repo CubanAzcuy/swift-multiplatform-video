@@ -43,6 +43,7 @@ public final class ExoPlayerEngine: VideoPlayerEngine {
 
     /// Why the last `open` was refused: Media3 still reports the old item afterwards.
     private var refused: String?
+    private var trackDetails = ""
 
     private func event(_ method: String, _ a: [JavaValue]) {
         var s = snapshot.value
@@ -51,7 +52,8 @@ public final class ExoPlayerEngine: VideoPlayerEngine {
             s.state = refused.map { .failed($0) } ?? Media3State.state(a[0].int ?? 1, playWhenReady: a[1].bool ?? false, error: a[9].string ?? "")
             s.positionMs = Int64(a[2].int ?? 0); s.durationMs = Int64(a[3].int ?? 0); s.bufferedMs = Int64(a[4].int ?? 0)
             s.speed = Float(a[5].double ?? 1); s.videoWidth = a[6].int ?? 0; s.videoHeight = a[7].int ?? 0; s.isFullScreen = a[8].bool ?? false
-        case "onTracks": s.tracks = Media3State.tracks(a.first?.string ?? "")
+        case "onTrackDetails": trackDetails = a.first?.string ?? ""
+        case "onTracks": s.tracks = Media3State.tracks(a.first?.string ?? "", details: trackDetails)
         case "onCue": let t = a.first?.string ?? ""; s.cues = t.isEmpty ? [] : [SubtitleCue(t)]
         case "onPictureInPicture": s.isPictureInPicture = a.first?.bool ?? false
         default: return
