@@ -11,7 +11,11 @@ let package = Package(
     name: "swift-multiplatform-video",
     // 17.4 and 14.4 are AetherEngine's.
     platforms: [.iOS("17.4"), .tvOS("17.4"), .macCatalyst("17.4"), .macOS("14.4")],
-    products: [.library(name: "SwiftMultiplatformVideo", targets: ["SwiftMultiplatformVideo"])],
+    products: [
+        .library(name: "SwiftMultiplatformVideo", targets: ["SwiftMultiplatformVideo"]),
+        // The controls for a television's remote, in Android TV's Material. Import it beside SwiftMultiplatformVideo.
+        .library(name: "SwiftMultiplatformVideoTv", targets: ["SwiftMultiplatformVideoTv"]),
+    ],
     dependencies: [library("swift-multiplatform"), library("swift-multiplatform-player")],
     targets: [
         .target(name: "SwiftMultiplatformVideo", dependencies: [
@@ -19,6 +23,8 @@ let package = Package(
             // For its Kotlin half with Media3, which both players use.
             .product(name: "SwiftMultiplatformPlayer", package: "swift-multiplatform-player", condition: .when(platforms: [.android])),
         ]),
+        .target(name: "SwiftMultiplatformVideoTv", dependencies: ["SwiftMultiplatformVideo", core("SwiftMultiplatformTvMaterial"), core("SwiftMultiplatformRuntime")]),
+        .testTarget(name: "SwiftMultiplatformVideoTvTests", dependencies: ["SwiftMultiplatformVideoTv", "SwiftMultiplatformVideo"]),
         .testTarget(name: "SwiftMultiplatformVideoTests", dependencies: ["SwiftMultiplatformVideo", core("SwiftMultiplatform"), core("SwiftMultiplatformRuntime")],
                     resources: [.copy("Media")]),
     ],
