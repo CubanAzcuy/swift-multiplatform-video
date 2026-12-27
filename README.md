@@ -40,7 +40,11 @@ Needs iOS 17.4, tvOS 17.4 or macOS 14.4 and later.
 - `PooledVideo` and `VideoPlayerPool`: a few players shared by a long list of videos.
 - `PlayerOptions`: media session, playing in the background, picture in picture, repeating, sound off. On Android also how much of a video is held in memory
   (`bufferBytes`) and how much of the played part is kept (`backBufferMs`): a TV box may give an app less memory than the player takes.
-  `sessionGoesBack: false` keeps media keys and the like from going back in the video, for an app that sells or limits time.
+  `sessionGoesBack: false` keeps media keys and the like from going back in the video, for an app that sells or limits time;
+  `setSessionGoesBack` changes it while a video plays.
+- `MediaSource.headers`: for the video's own server. On Android a login in them doesn't go to another server that a redirect or a playlist names, whatever
+  its header is called; AetherEngine (iPhone, iPad, Apple TV) holds back the usual ones (`Authorization`, `Cookie`, and those of Plex, Jellyfin and Emby).
+  AVPlayer on the Mac and libmpv send them on.
 - `seek(toMs:exact:)`: exactly, or to a place nearby that shows sooner, for winding. `setVolume`: the player's own volume, 0 to 1.
 - `MediaTrack`: a sound or subtitle track, with its codec, channels, default and forced marks and its number in the file, to find the same track
   on a media server.

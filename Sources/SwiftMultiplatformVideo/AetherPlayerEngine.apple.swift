@@ -37,6 +37,9 @@ public final class AetherPlayerEngine: ApplePlayer {
     private var view: AetherPlayerView?, contentMode = VideoContentMode.fit
     private var picture: PictureInPicture?, pictureSource: ObjectIdentifier?
     private var source: MediaSource?, reselects: (@MainActor (AetherEngine) -> Void)?
+    private lazy var goesBack = options.sessionGoesBack
+    /// Where the commands that go back are switched off.
+    private var refused: MPRemoteCommandCenter?, refusesSoon = false
     private var bitmaps: [Int: SubtitleBitmap] = [:], bitmapsMade = 0
 
     /// `backgroundPlayback` needs `UIBackgroundModes: [audio]` in the app's Info.plist, and so does picture in picture.
@@ -65,10 +68,10 @@ public final class AetherPlayerEngine: ApplePlayer {
         engine.backgroundPlaybackEnabled = options.backgroundPlayback || options.pictureInPicture
         if options.mediaSession || options.backgroundPlayback {
             // These two bring the commands with them.
-            engine.ownsAudioNowPlaying = options.sessionGoesBack
-            engine.ownsSoftwareNowPlaying = options.sessionGoesBack
+            engine.ownsAudioNowPlaying = true
+            engine.ownsSoftwareNowPlaying = true
             engine.ownsVideoNowPlayingSession = true
-            engine.ownsVideoNowPlayingCommands = options.sessionGoesBack
+            engine.ownsVideoNowPlayingCommands = true
         }
         // Both say "will change", so they are read on the next turn of the main thread.
         watching = [engine.objectWillChange.receive(on: DispatchQueue.main).sink { [weak self] _ in self?.changed() },
@@ -77,7 +80,34 @@ public final class AetherPlayerEngine: ApplePlayer {
 
     // MARK: State
 
-    private func changed() { MainActor.assumeIsolated { update(); refreshPicture() } }
+    private func changed() { MainActor.assumeIsolated { update(); refreshPicture(); refuseGoingBack() } }
+
+    /// The engine takes all of the system's commands, so the ones that go back are switched off after it. It switches them on again
+    /// with some of its own changes, a turn of the main thread later: hence twice.
+    @MainActor private func refuseGoingBack() {
+        guard !goesBack || refused != nil else { return }
+        switchBackCommands()
+        guard !goesBack, !refusesSoon else { return }
+        refusesSoon = true
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            self?.refusesSoon = false
+            self?.switchBackCommands()
+        }
+    }
+    @MainActor private func switchBackCommands() {
+        guard options.mediaSession || options.backgroundPlayback else { return }
+        // Without a session of its own (its software decoder) the engine answers the app's shared commands.
+        let center = engine.map { $0.videoNowPlayingSession?.remoteCommandCenter ?? $0.audioNowPlayingSession?.remoteCommandCenter ?? .shared() }
+        if let refused, goesBack || refused !== center {
+            refused.skipBackwardCommand.isEnabled = true; refused.changePlaybackPositionCommand.isEnabled = true
+            self.refused = nil
+        }
+        guard !goesBack, let center else { return }
+        refused = center
+        if center.skipBackwardCommand.isEnabled { center.skipBackwardCommand.isEnabled = false }
+        if center.changePlaybackPositionCommand.isEnabled { center.changePlaybackPositionCommand.isEnabled = false }
+    }
 
     private func track(_ info: TrackInfo, _ kind: TrackKind, selected: Int?) -> MediaTrack {
         var t = MediaTrack(id: "\(info.id)", kind: kind, label: info.name, language: info.language ?? "", isSelected: info.id == selected)
@@ -238,6 +268,9 @@ public final class AetherPlayerEngine: ApplePlayer {
             update()
         }
     }
+    public func setSessionGoesBack(_ on: Bool) {
+        MainActor.assumeIsolated { goesBack = on; picture?.controller.requiresLinearPlayback = !on; refuseGoingBack() }
+    }
     public func setVolume(_ volume: Float) {
         MainActor.assumeIsolated {
             snapshot.value.volume = min(max(volume, 0), 1)
@@ -299,7 +332,7 @@ public final class AetherPlayerEngine: ApplePlayer {
         guard source != pictureSource else { return }
         pictureSource = source
         let controller = software.map { $0.makePictureInPictureController() } ?? native.flatMap { AVPictureInPictureController(playerLayer: $0) }
-        controller?.requiresLinearPlayback = !options.sessionGoesBack        // its skip buttons go away, forward too
+        controller?.requiresLinearPlayback = !goesBack        // its skip buttons go away, forward too
         picture = PictureInPicture(controller) { [weak self] on in
             MainActor.assumeIsolated { self?.engine?.pictureInPictureActive = on; self?.update() }
         }
@@ -315,6 +348,7 @@ public final class AetherPlayerEngine: ApplePlayer {
             engine?.pictureInPictureActive = false
             engine?.stop()
             engine = nil
+            switchBackCommands()
             bitmaps = [:]
         }
     }

@@ -137,6 +137,8 @@ public protocol VideoPlayerEngine: AnyObject {
     func setMuted(_ muted: Bool)
     /// 0 to 1. A muted player stays muted.
     func setVolume(_ volume: Float)
+    /// `PlayerOptions.sessionGoesBack`, changed while it plays.
+    func setSessionGoesBack(_ on: Bool)
     /// `id` nil: no subtitles, or the player's own choice for audio and video.
     func selectTrack(_ kind: TrackKind, id: String?)
     var supportsPictureInPicture: Bool { get }
@@ -151,6 +153,7 @@ public extension VideoPlayerEngine {
     func enterPictureInPicture() {}
     func seek(toMs: Int64, exact: Bool) { seek(toMs: toMs) }
     func setVolume(_ volume: Float) {}
+    func setSessionGoesBack(_ on: Bool) {}
     func setFullScreen(_ on: Bool) { var s = snapshot.value; s.isFullScreen = on; snapshot.value = s }
     func togglePlayPause() { if snapshot.value.isPlayingOrBuffering { pause() } else { play() } }
     /// Forwards or back, kept inside the video.

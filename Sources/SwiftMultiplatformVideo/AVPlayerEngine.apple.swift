@@ -33,6 +33,7 @@ public final class AVPlayerEngine: ApplePlayer {
     private let options: PlayerOptions
     private var ticker: Any?, speed: Float = 1, ended = false, observers: [NSObjectProtocol] = [], watching: [NSKeyValueObservation] = []
     private var groups: [TrackKind: AVMediaSelectionGroup] = [:]
+    private lazy var goesBack = options.sessionGoesBack
     private var session: MPNowPlayingSession?, commands: [(MPRemoteCommand, Any)] = []
     private var picture: PictureInPicture?
     private var resumesAfterInterruption = false, released = false
@@ -88,11 +89,12 @@ public final class AVPlayerEngine: ApplePlayer {
         on(c.togglePlayPauseCommand) { e, _ in e.togglePlayPause() }
         c.skipForwardCommand.preferredIntervals = [10]; c.skipBackwardCommand.preferredIntervals = [10]
         on(c.skipForwardCommand) { e, _ in e.skip(byMs: 10_000) }
-        if options.sessionGoesBack { on(c.skipBackwardCommand) { e, _ in e.skip(byMs: -10_000) } } else { c.skipBackwardCommand.isEnabled = false }
+        on(c.skipBackwardCommand) { e, _ in if e.goesBack { e.skip(byMs: -10_000) } }
+        c.skipBackwardCommand.isEnabled = goesBack
         on(c.changePlaybackPositionCommand) { e, event in
             guard let p = event as? MPChangePlaybackPositionCommandEvent else { return }
             let to = Int64(p.positionTime * 1000)
-            if e.options.sessionGoesBack || to >= e.snapshot.value.positionMs { e.seek(toMs: to) }
+            if e.goesBack || to >= e.snapshot.value.positionMs { e.seek(toMs: to) }
         }
         session = s
     }
@@ -201,6 +203,11 @@ public final class AVPlayerEngine: ApplePlayer {
         player.isMuted = muted; snapshot.value.isMuted = muted
         if !muted, player.rate != 0 { activateAudio() }
     }
+    public func setSessionGoesBack(_ on: Bool) {
+        goesBack = on
+        session?.remoteCommandCenter.skipBackwardCommand.isEnabled = on
+        picture?.controller.requiresLinearPlayback = !on
+    }
     public func setVolume(_ volume: Float) { player.volume = min(max(volume, 0), 1); snapshot.value.volume = player.volume }
     public func selectTrack(_ kind: TrackKind, id: String?) {
         guard let item = player.currentItem, let group = groups[kind] else { return }
@@ -219,7 +226,7 @@ public final class AVPlayerEngine: ApplePlayer {
         if layer.player !== player { layer.player = player }
         guard supportsPictureInPicture, picture?.controller.playerLayer !== layer else { return }
         let controller = AVPictureInPictureController(playerLayer: layer)
-        controller?.requiresLinearPlayback = !options.sessionGoesBack        // its skip buttons go away, forward too
+        controller?.requiresLinearPlayback = !goesBack        // its skip buttons go away, forward too
         picture = PictureInPicture(controller) { [weak self] _ in self?.update() }
     }
     func detach(_ surface: PlayerSurfaceView) {

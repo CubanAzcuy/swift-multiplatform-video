@@ -99,6 +99,7 @@ public final class ExoPlayerEngine: VideoPlayerEngine {
     }
     public func setSpeed(_ speed: Float) { player?.call("setSpeed", .float(speed)) }
     public func setMuted(_ muted: Bool) { player?.call("setMuted", .bool(muted)); snapshot.value.isMuted = muted }
+    public func setSessionGoesBack(_ on: Bool) { player?.call("setSessionGoesBack", .bool(on)) }
     public func setVolume(_ volume: Float) { let v = min(max(volume, 0), 1); player?.call("setVolume", .float(v)); snapshot.value.volume = v }
     public func selectTrack(_ kind: TrackKind, id: String?) { player?.call("selectTrack", .int(Int32(kind.rawValue)), id.map { .string($0) } ?? .null) }
     /// Asked once: it is a call over JNI and a query of the package manager, and the controls read it with every composition.
