@@ -181,6 +181,31 @@ final class ApplePlayerTests: XCTestCase {
         wait("off") { e.snapshot.value.cues.isEmpty }
     }
 
+    /// The picture that the engine hands over is seen on the page, at its place on a letterboxed video and nowhere else.
+    func testAPictureSubtitleIsDrawn() throws {
+        let e = Player()
+        defer { e.release() }
+        playing("h264.mkv", e)
+        e.pause(); e.seek(toMs: 1_000)
+        e.selectTrack(.subtitle, id: e.snapshot.value.tracks(.subtitle).last?.id)
+        wait("a picture: \(e.snapshot.value.cues.count)") { e.snapshot.value.cues.first?.bitmap != nil }
+        let b = try XCTUnwrap(e.snapshot.value.cues.first?.bitmap), video = Double(e.snapshot.value.videoHeight) / Double(e.snapshot.value.videoWidth)
+        try runComposeUiTest(size: CGSize(width: 400, height: 400)) { t in
+            try t.setContent { Box(Modifier.empty.size(400, 400).background(.black)) { SubtitlePictures(engine: e, modifier: Modifier.empty.fillMaxSize()) } }
+            let image = try XCTUnwrap(t.onRoot().captureToImage().cgImage), w = image.width, h = image.height
+            var data = [UInt8](repeating: 0, count: w * h * 4)
+            let c = try XCTUnwrap(CGContext(data: &data, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            c.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+            var box = CGRect.null
+            for y in 0..<h { for x in 0..<w where data[(y * w + x) * 4] > 100 { box = box.union(CGRect(x: x, y: y, width: 1, height: 1)) } }
+            XCTAssertFalse(box.isNull, "nothing is drawn")
+            let scale = Double(w) / 400, height = 400 * video, top = (400 - height) / 2
+            XCTAssertEqual(box.minX / scale, b.x * 400, accuracy: 2); XCTAssertEqual(box.width / scale, b.displayWidth * 400, accuracy: 3)
+            XCTAssertEqual(box.minY / scale, top + b.y * height, accuracy: 2); XCTAssertEqual(box.height / scale, b.displayHeight * height, accuracy: 3)
+        }
+    }
+
     func testASubtitleFileOfItsOwn() {
         let e = Player()
         defer { e.release() }
