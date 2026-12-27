@@ -51,6 +51,21 @@ private struct Seeded: RandomNumberGenerator {
         p.giveBack(rows[1])
         XCTAssertEqual(number(rows[2]), 1); XCTAssertEqual(made.count, 2); XCTAssertEqual(p.live.value, 2)
     }
+    /// A lazy list composes rows before they are seen: they must not keep the players from the rows in view.
+    func testARowInViewTakesThePlayerOfOneThatIsNot() {
+        let p = pool(2), seen = p.take(MediaSource("a")), ahead = p.take(MediaSource("b")), next = p.take(MediaSource("c")), further = p.take(MediaSource("d"))
+        p.setInView(seen, true)
+        XCTAssertNotNil(number(ahead)); XCTAssertNil(number(next))
+        p.setInView(next, true)
+        XCTAssertEqual(number(next), 1); XCTAssertEqual(number(seen), 0); XCTAssertNil(number(ahead)); XCTAssertEqual(p.live.value, 2)
+        p.setInView(ahead, true)
+        XCTAssertNil(number(ahead), "both players are in rows in view")
+        p.setInView(seen, false)
+        XCTAssertEqual(number(ahead), 0); XCTAssertNil(number(seen)); XCTAssertNil(number(further))
+        p.giveBack(next)
+        XCTAssertEqual(number(further), 1, "nobody in view waits")
+        XCTAssertEqual(made.count, 2)
+    }
     func testAWaitingRowThatLeavesGetsNone() {
         let p = pool(1), a = p.take(MediaSource("a")), b = p.take(MediaSource("b"))
         p.giveBack(b); p.giveBack(a)
@@ -87,7 +102,10 @@ private struct Seeded: RandomNumberGenerator {
             var rows: [VideoPlayerPool.Ticket] = []
             for _ in 0..<60 {
                 if rows.isEmpty || Bool.random(using: &rng) { rows.append(p.take(MediaSource("\(Int.random(in: 0..<6, using: &rng))"))) }
+                else if Bool.random(using: &rng) { p.setInView(rows[Int.random(in: rows.indices, using: &rng)], Bool.random(using: &rng)) }
                 else { p.giveBack(rows.remove(at: Int.random(in: rows.indices, using: &rng))) }
+                let wants = rows.contains { $0.isInView && number($0) == nil }, spare = rows.contains { !$0.isInView && number($0) != nil }
+                XCTAssertFalse(wants && spare, "a row in view waits while one out of view has a player")
                 let used = rows.compactMap { number($0) }
                 XCTAssertEqual(Set(used).count, used.count); XCTAssertEqual(used.count, min(limit, rows.count)); XCTAssertEqual(p.live.value, used.count)
                 XCTAssertLessThanOrEqual(made.count, limit)
