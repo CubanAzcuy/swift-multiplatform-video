@@ -47,7 +47,7 @@ final class TvControlsTests: XCTestCase {
         XCTAssertEqual(s.target, 25_000, "from where the bar is, not from the video")
         for _ in 0..<30 { s = s.moved(forwards: true, held: true, positionMs: 5000, durationMs: hour) }
         XCTAssertEqual(s.steps, 30)
-        XCTAssertEqual(s.target, 25_000 + 7 * 10_000 + 16 * 30_000 + 7 * 60_000, "faster the longer it is held")
+        XCTAssertEqual(s.target, 995_000, "7 steps of 10 seconds, 16 of 30 and 7 of 60: faster the longer it is held")
         s = s.moved(forwards: false, held: false, positionMs: 5000, durationMs: hour)
         XCTAssertEqual(s.steps, 0)
         for _ in 0..<200 { s = s.moved(forwards: false, held: true, positionMs: 5000, durationMs: hour) }

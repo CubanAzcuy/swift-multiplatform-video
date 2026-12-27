@@ -199,9 +199,8 @@ private func Bar(_ c: TvControls) {
             .semantics { $0.contentDescription = "Position" }) { d in
         let s = c.engine.snapshot.value, on = focused.value, thick: CGFloat = on ? 6 : 4, w = d.size.width, mid = d.size.height / 2
         let at = w * CGFloat(PlaybackTime.fraction(c.state.value.target ?? s.positionMs, s.durationMs))
-        let corner = CornerRadius(thick / 2)
         for (length, color) in [(w, Color(0x55FFFFFF)), (w * CGFloat(PlaybackTime.fraction(s.bufferedMs, s.durationMs)), Color(0x88FFFFFF)), (at, accent)] where length > 0 {
-            d.drawRoundRect(color, topLeft: CGPoint(x: rtl ? w - length : 0, y: mid - thick / 2), size: CGSize(width: length, height: thick), cornerRadius: corner)
+            d.drawRoundRect(color, topLeft: CGPoint(x: rtl ? w - length : 0, y: mid - thick / 2), size: CGSize(width: length, height: thick), cornerRadius: thick / 2)
         }
         if on { d.drawCircle(.white, radius: 8, center: CGPoint(x: rtl ? w - at : at, y: mid)) }
     }
