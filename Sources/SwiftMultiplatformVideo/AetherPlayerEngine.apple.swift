@@ -49,12 +49,13 @@ public final class AetherPlayerEngine: ApplePlayer {
         MainActor.assumeIsolated { make() }
     }
     deinit {
-        let engine = engine, view = view, loading = loading
+        let engine = engine, view = view, loading = loading, refused = refused
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
                 loading?.cancel()
                 if let view { engine?.unbind(view: view) }
                 engine?.stop()
+                refused?.skipBackwardCommand.isEnabled = true; refused?.changePlaybackPositionCommand.isEnabled = true
             }
         }
     }

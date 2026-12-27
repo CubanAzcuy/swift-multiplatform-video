@@ -220,6 +220,17 @@ final class ApplePlayerTests: XCTestCase {
         XCTAssertTrue(center.skipBackwardCommand.isEnabled && next.skipBackwardCommand.isEnabled, "left as they were")
     }
 
+    func testAPlayerThatIsDroppedGivesTheCommandsBack() {
+        let center = MPRemoteCommandCenter.shared()
+        autoreleasepool {
+            let e = Player(options: PlayerOptions(mediaSession: true, sessionGoesBack: false))
+            playing("h264.mkv", e)
+            // The simulator decodes by itself, so there is no session and the app's own commands are used.
+            if e.engine?.videoNowPlayingSession == nil { wait("refuses", 3) { !center.skipBackwardCommand.isEnabled } }
+        }
+        wait("given back", 5) { center.skipBackwardCommand.isEnabled && center.changePlaybackPositionCommand.isEnabled }
+    }
+
     func testAv1AndSpeed() {
         let e = Player()
         defer { e.release() }
