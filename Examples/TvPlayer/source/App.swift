@@ -19,10 +19,11 @@ import SwiftMultiplatformRuntime
 import SwiftMultiplatformVideo
 import SwiftMultiplatformVideoTv
 
-struct Film { let title: String, detail: String, source: MediaSource }
+struct Film { let title: String, detail: String, source: MediaSource; var goesBack = true }
 
 let films = [
     Film(title: "Test card", detail: "16 seconds, two sound tracks, subtitles", source: MediaSource("asset:clip.mp4", subtitles: [SubtitleFile("asset:clip_es.vtt", language: "es", label: "Spanish")])),
+    Film(title: "Only forward", detail: "Media keys can't go back in it", source: MediaSource("asset:clip.mp4"), goesBack: false),
     Film(title: "Nothing here", detail: "What a missing video looks like", source: MediaSource("asset:missing.mp4")),
 ]
 
@@ -70,7 +71,8 @@ private func bufferBytes(_ appMemoryMB: Int) -> Int? { appMemoryMB > 0 ? appMemo
 private func PlayerScreen(_ film: Film, onBack: @escaping () -> Void) {
     let context = LocalContext.current
     // 40% of what the box gives the app, and half a minute to go back over without the network.
-    let options = remember { PlayerOptions(mediaSession: true, bufferBytes: bufferBytes(DeviceMedia(context: context).appMemoryMB), backBufferMs: 30_000) }
+    let options = remember { PlayerOptions(mediaSession: true, bufferBytes: bufferBytes(DeviceMedia(context: context).appMemoryMB), backBufferMs: 30_000,
+                                           sessionGoesBack: film.goesBack) }
     let player = rememberVideoPlayer(options: options)
     LaunchedEffect(film.title) { _ in player.open(film.source); player.play() }
     // The controls' own Back comes first: it closes a list, then hides them.
