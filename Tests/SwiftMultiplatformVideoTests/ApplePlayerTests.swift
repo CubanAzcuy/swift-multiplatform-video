@@ -192,6 +192,34 @@ final class ApplePlayerTests: XCTestCase {
         wait("its text: \(e.snapshot.value)") { e.snapshot.value.cues.map(\.text) == ["A file of its own"] }
     }
 
+    /// The system's commands that go back are off while they are refused, and nothing else is.
+    func testGoingBackFromOutsideCanBeRefusedWhileItPlays() throws {
+        let e = Player(options: PlayerOptions(mediaSession: true, sessionGoesBack: false))
+        defer { e.release() }
+        playing("h264.mkv", e)
+        let engine = try XCTUnwrap(e.engine)
+        let center = engine.videoNowPlayingSession?.remoteCommandCenter ?? .shared()
+        func refuses() -> Bool { !center.skipBackwardCommand.isEnabled && !center.changePlaybackPositionCommand.isEnabled }
+        func others() -> [Bool] { [center.playCommand, center.pauseCommand, center.togglePlayPauseCommand, center.skipForwardCommand].map(\.isEnabled) }
+        wait("refuses at the start", 3) { refuses() }
+        XCTAssertEqual(others(), [true, true, true, true])
+        e.setSessionGoesBack(true)
+        XCTAssertFalse(refuses()); XCTAssertTrue(center.skipBackwardCommand.isEnabled && center.changePlaybackPositionCommand.isEnabled)
+        e.setSessionGoesBack(false)
+        XCTAssertTrue(refuses())
+        // The engine switches its commands on again with changes of its own.
+        e.pause(); e.seek(toMs: 1_000); e.play()
+        wait("plays on") { e.snapshot.value.state == .playing && e.snapshot.value.positionMs > 1_300 }
+        wait("still refuses", 3) { refuses() }
+        XCTAssertEqual(others(), [true, true, true, true])
+        e.open(MediaSource(media("clip.mp4")))
+        wait("the next one plays: \(e.snapshot.value)") { e.snapshot.value.state == .playing && e.snapshot.value.durationMs > 10_000 }
+        let next = engine.videoNowPlayingSession?.remoteCommandCenter ?? .shared()
+        wait("and refuses too", 3) { !next.skipBackwardCommand.isEnabled && !next.changePlaybackPositionCommand.isEnabled }
+        e.release()
+        XCTAssertTrue(center.skipBackwardCommand.isEnabled && next.skipBackwardCommand.isEnabled, "left as they were")
+    }
+
     func testAv1AndSpeed() {
         let e = Player()
         defer { e.release() }
