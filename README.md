@@ -26,7 +26,7 @@ func Trailer(url: String) {
 |---|---|---|
 | iPhone, iPad, Apple TV | [AetherEngine](https://github.com/superuser404notfound/AetherEngine) | Written, not yet tried in an app |
 | Mac (Catalyst) | AVPlayer | Written, not yet tried in an app |
-| Android | Media3's ExoPlayer | Written, not yet tried in an app |
+| Android, Android TV | Media3's ExoPlayer | Plays in the sample app on an emulator. Not yet tried on a device |
 | Linux | libmpv | Plays in tests. Not yet tried in a window or with sound |
 | Windows | libmpv | Not started |
 
@@ -35,9 +35,23 @@ Needs iOS 17.4, tvOS 17.4 or macOS 14.4 and later.
 ## What is in it
 
 - `VideoPlayer`: the picture with controls and subtitles. `VideoSurface` is the picture alone.
+- `TvVideoPlayer`, in `SwiftMultiplatformVideoTv`: the same for Android TV, with controls for a remote.
 - `VideoPlayerEngine`: play, pause, seek, speed, sound, tracks. Its `snapshot` is state that a composable can read.
 - `PooledVideo` and `VideoPlayerPool`: a few players shared by a long list of videos.
 - `PlayerOptions`: media session, playing in the background, picture in picture, repeating, sound off.
+
+## Android TV
+
+```swift
+import SwiftMultiplatformTvMaterial
+import SwiftMultiplatformVideo
+import SwiftMultiplatformVideoTv
+
+TvVideoPlayer(engine: player, title: "Big Buck Bunny", subtitle: "2008")
+```
+
+Left and right move through the video, faster the longer they are held. The controls hide after five seconds; any arrow brings them back. Back closes an
+open list, then hides the controls, and then goes to your own `BackHandler`. [Examples/TvPlayer](Examples/TvPlayer) is a small app with it.
 
 ## Set up
 
