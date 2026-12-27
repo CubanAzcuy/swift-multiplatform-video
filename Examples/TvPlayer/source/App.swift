@@ -14,7 +14,6 @@
  * limitations under the License.
  */
 // Modified for SwiftMultiplatform: a list of videos, and the one that was picked with the controls for a remote.
-import SwiftMultiplatform
 import SwiftMultiplatformTvMaterial
 import SwiftMultiplatformRuntime
 import SwiftMultiplatformVideo
