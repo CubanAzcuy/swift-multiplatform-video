@@ -34,7 +34,8 @@ Needs iOS 17.4, tvOS 17.4 or macOS 14.4 and later.
 
 ## What is in it
 
-- `VideoPlayer`: the picture with controls and subtitles. `VideoSurface` is the picture alone.
+- `VideoSurface`: the picture alone. `VideoPlayer`, on Android and Linux: with controls and subtitles.
+- `SubtitleOverlay` and `SubtitlePictures`: the subtitles, as text and as pictures (from discs), to lay over a `VideoSurface` with controls of your own.
 - `TvVideoPlayer`, in `SwiftMultiplatformVideoTv`: the same for Android TV, with controls for a remote.
 - `VideoPlayerEngine`: play, pause, seek, speed, sound, tracks. Its `snapshot` is state that a composable can read.
 - `PooledVideo` and `VideoPlayerPool`: a few players shared by a long list of videos.
