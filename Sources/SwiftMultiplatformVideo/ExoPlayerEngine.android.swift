@@ -31,6 +31,9 @@ public final class ExoPlayerEngine: VideoPlayerEngine {
                             .bool(options.loops), .bool(options.muted))
         snapshot.value.isMuted = options.muted
         guard let player else { snapshot.value.state = .failed("The app doesn't have SwiftMultiplatformPlayer's Android library."); return }
+        if options.bufferBytes != nil || options.backBufferMs != nil {
+            player.call("setBuffers", .int(Int32(clamping: options.bufferBytes ?? 0)), .int(Int32(clamping: options.backBufferMs ?? 0)))
+        }
         if let l = JavaObject.listener("dev.swiftmultiplatform.player.SwiftPlayer$Listener", { [weak self] method, args in self?.event(method, args); return nil }) {
             player.call("setListener", .object(l))
         }

@@ -29,8 +29,15 @@ public struct PlayerOptions: Hashable, Sendable {
     public var loops: Bool
     /// Starts without sound, and leaves another app's music alone until `setMuted(false)`.
     public var muted: Bool
-    public init(mediaSession: Bool = false, backgroundPlayback: Bool = false, pictureInPicture: Bool = false, loops: Bool = false, muted: Bool = false) {
+    /// Android: how many bytes of a video are held at most, the part already played among them; nil is Media3's own limit, 144 MB for
+    /// most videos. A TV box may give a whole app less than 200 MB (`DeviceMedia.appMemoryMB`). On other platforms it does nothing yet.
+    public var bufferBytes: Int?
+    /// Android: how much of what was played is kept, so that going back over it fetches nothing. nil: nothing is kept.
+    public var backBufferMs: Int?
+    public init(mediaSession: Bool = false, backgroundPlayback: Bool = false, pictureInPicture: Bool = false, loops: Bool = false, muted: Bool = false,
+                bufferBytes: Int? = nil, backBufferMs: Int? = nil) {
         self.mediaSession = mediaSession || backgroundPlayback; self.backgroundPlayback = backgroundPlayback; self.pictureInPicture = pictureInPicture
         self.loops = loops; self.muted = muted
+        self.bufferBytes = bufferBytes; self.backBufferMs = backBufferMs
     }
 }
