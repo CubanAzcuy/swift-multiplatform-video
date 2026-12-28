@@ -135,12 +135,14 @@ public final class AetherPlayerEngine: ApplePlayer {
         }
         if engine.state != .idle && engine.state != .loading && !(engine.state == .ended && loading != nil) {
             s.positionMs = ms(engine.seekTarget ?? engine.clock.currentTime)
-            s.durationMs = ms(engine.duration)
+            // Loaded again to start over, the engine plays before it knows the length; `mount` clears it for another video.
+            if ms(engine.duration) > 0 { s.durationMs = ms(engine.duration) }
             s.bufferedMs = ms(engine.clock.bufferedPosition)
         }
-        s.videoWidth = Int(engine.sourceVideoWidth); s.videoHeight = Int(engine.sourceVideoHeight)
-        s.tracks = engine.audioTracks.map { track($0, .audio, selected: engine.activeAudioTrackIndex) }
+        if engine.sourceVideoWidth > 0 { s.videoWidth = Int(engine.sourceVideoWidth); s.videoHeight = Int(engine.sourceVideoHeight) }
+        let tracks = engine.audioTracks.map { track($0, .audio, selected: engine.activeAudioTrackIndex) }
             + engine.subtitleTracks.map { track($0, .subtitle, selected: engine.activeSubtitleTrackIndex) }
+        if !tracks.isEmpty || loading == nil { s.tracks = tracks }
         s.cues = cues(at: engine.clock.sourceTime)
         s.speed = speed
         s.isPictureInPicture = picture?.controller.isPictureInPictureActive ?? false
@@ -256,8 +258,8 @@ public final class AetherPlayerEngine: ApplePlayer {
     public func seek(toMs: Int64, exact: Bool) {
         MainActor.assumeIsolated {
             guard let engine, failure == nil else { return }
-            let at = Double(toMs) / 1000
-            if loading != nil { pendingSeek = at } else if engine.state == .ended { startOver(at: max(at, 0)) } else { Task { @MainActor in await engine.seek(to: at, exact: exact) } }
+            let toMs = max(toMs, 0), at = Double(toMs) / 1000
+            if loading != nil { pendingSeek = at } else if engine.state == .ended { startOver(at: at) } else { Task { @MainActor in await engine.seek(to: at, exact: exact) } }
             snapshot.value.positionMs = toMs
         }
     }

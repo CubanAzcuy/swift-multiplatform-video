@@ -190,6 +190,7 @@ public final class AVPlayerEngine: ApplePlayer {
     public func pause() { wantsPlay = false; player.pause(); update() }
     public func seek(toMs: Int64) { seek(toMs: toMs, exact: true) }
     public func seek(toMs: Int64, exact: Bool) {
+        let toMs = max(toMs, 0)
         ended = false
         player.seek(to: CMTime(value: toMs, timescale: 1000), toleranceBefore: exact ? .zero : .positiveInfinity, toleranceAfter: exact ? .zero : .positiveInfinity)
         snapshot.value.positionMs = toMs

@@ -93,6 +93,7 @@ public final class ExoPlayerEngine: VideoPlayerEngine {
     public func pause() { player?.call("pause") }
     public func seek(toMs: Int64) { seek(toMs: toMs, exact: true) }
     public func seek(toMs: Int64, exact: Bool) {
+        let toMs = max(toMs, 0)
         player?.call(exact ? "seekTo" : "seekNear", .long(toMs))
         // Shown at once, as the other players do; the next report may be a moment away.
         if player != nil { snapshot.value.positionMs = toMs }

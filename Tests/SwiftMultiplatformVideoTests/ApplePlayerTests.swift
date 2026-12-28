@@ -70,6 +70,8 @@ final class ApplePlayerTests: XCTestCase {
         wait("ends: \(e.snapshot.value)") { e.snapshot.value.state == .ended }
         e.play()
         wait("starts over: \(e.snapshot.value)") { e.snapshot.value.state == .playing && e.snapshot.value.positionMs < 5_000 }
+        XCTAssertGreaterThan(e.snapshot.value.durationMs, 10_000, "the length stays known while it starts over")
+        XCTAssertFalse(e.snapshot.value.tracks.isEmpty)
         e.seek(toMs: e.snapshot.value.durationMs - 700)
         wait("ends again: \(e.snapshot.value)") { e.snapshot.value.state == .ended }
         e.seek(toMs: 6_000)
@@ -135,6 +137,15 @@ final class ApplePlayerTests: XCTestCase {
         }
     }
 
+    func testASeekBeforeTheStartGoesToTheStart() {
+        let e = Player()
+        defer { e.release() }
+        e.open(MediaSource(media("clip.mp4"), startPositionMs: 4_000))
+        wait("plays: \(e.snapshot.value)") { e.snapshot.value.state == .playing }
+        e.seek(toMs: -700)
+        XCTAssertEqual(e.snapshot.value.positionMs, 0)
+    }
+
     func testStartsWhereAskedAndRefusesMpv() {
         let e = Player()
         defer { e.release() }
@@ -193,6 +204,9 @@ final class ApplePlayerTests: XCTestCase {
         e.selectTrack(.subtitle, id: e.snapshot.value.tracks(.subtitle).last?.id)
         wait("a picture: \(e.snapshot.value.cues.count)") { e.snapshot.value.cues.first?.bitmap != nil }
         let b = try XCTUnwrap(e.snapshot.value.cues.first?.bitmap), video = Double(e.snapshot.value.videoHeight) / Double(e.snapshot.value.videoWidth)
+        #if targetEnvironment(macCatalyst)
+        throw XCTSkip("the picture came; drawing it needs an app around the test, which this package has none of on the Mac")
+        #endif
         try runComposeUiTest(size: CGSize(width: 400, height: 400)) { t in
             try t.setContent { Box(Modifier.empty.size(400, 400).background(.black)) { SubtitlePictures(engine: e, modifier: Modifier.empty.fillMaxSize()) } }
             let image = try XCTUnwrap(t.onRoot().captureToImage().cgImage), w = image.width, h = image.height
