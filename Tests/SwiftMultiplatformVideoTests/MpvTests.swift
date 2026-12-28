@@ -24,6 +24,18 @@ import SwiftMultiplatform
 
 private func media(_ name: String) -> String { Bundle.module.path(forResource: "Media/\(name)", ofType: nil)! }
 
+/// SplitMix64: the same numbers for the same seed.
+private struct SeededNumbers: RandomNumberGenerator {
+    var state: UInt64
+    mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
+    }
+}
+
 @MainActor
 final class MpvTests: XCTestCase {
     private func wait(_ what: @autoclosure () -> String, _ seconds: Double = 20, file: StaticString = #filePath, line: UInt = #line, until ok: () -> Bool) {
@@ -107,6 +119,10 @@ final class MpvTests: XCTestCase {
         sleep(1.5)
         XCTAssertEqual(e.snapshot.value.speed, 2)
         XCTAssertGreaterThan(e.snapshot.value.positionMs - from, 2_400, "twice as fast")
+        // What the snapshot said until now was our own word. With the next file mpv itself tells every property again.
+        playing(e, MediaSource(media("clip.mp4")))
+        sleep(0.5)
+        XCTAssertFalse(e.snapshot.value.isMuted, "mpv never heard of it")
     }
 
     func testTracksAndSubtitles() {
@@ -173,7 +189,10 @@ final class MpvTests: XCTestCase {
     func testTwoHundredRandomOpensLeakNothing() {
         wait("the other tests' players are gone") { MpvLibrary.alive == 0 }
         let files = ["h264.mkv", "hevc.mkv", "av1.mkv", "clip.mp4", "missing.mp4"].map { $0 == "missing.mp4" ? "/no/such.mp4" : media($0) }
-        var rng = SystemRandomNumberGenerator()
+        // The same order again: OPENS_SEED=number.
+        let seed = ProcessInfo.processInfo.environment["OPENS_SEED"].flatMap(UInt64.init) ?? UInt64.random(in: 1...UInt64.max)
+        print("OPENS_SEED=\(seed)")
+        var rng = SeededNumbers(state: seed)
         var e = player(), early = 0.0
         for i in 0..<200 {
             if Int.random(in: 0..<10, using: &rng) == 0 { e.release(); e = player() }
@@ -221,6 +240,12 @@ final class MpvTests: XCTestCase {
         let path = ProcessInfo.processInfo.environment["VIDEO_SHOT"] ?? NSTemporaryDirectory() + "video-shot.png"
         XCTAssertTrue(host.save(png: path))
         XCTAssertGreaterThan(e.frames.value, 0)
+        // The page is 400 x 300 and the picture 400 x 225 at its top: ffmpeg's picture there, white below.
+        let page = host.rgba()
+        guard page.width == 400, page.height == 300 else { XCTFail("\(page.width) x \(page.height)"); return }
+        let drawn = VideoFrame(serial: 0, width: 400, height: 225, rgba: Array(page.bytes[0..<400 * 225 * 4]))
+        XCTAssertLessThan(difference(drawn, "h264-at-2s.rgb"), 8)
+        XCTAssertTrue(page.bytes[(400 * 230 * 4)...].allSatisfy { $0 == 255 }, "nothing below the picture")
     }
 }
 #endif

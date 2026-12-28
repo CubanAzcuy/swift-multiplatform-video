@@ -19,6 +19,7 @@ import SwiftMultiplatform
 import SwiftMultiplatformRuntime
 @testable import SwiftMultiplatformVideo
 #if os(Linux)
+import Foundation
 @testable import SwiftMultiplatform
 #endif
 
@@ -136,8 +137,18 @@ final class PlayerTests: XCTestCase {
             p.snapshot.value.cues = [SubtitleCue("A caption")]
             let h = HeadlessHost(density: 1) { VideoPlayer(engine: p, modifier: Modifier.empty.size(360, 240)) }
             h.frame(); h.frame()
+            let time = "\(PlaybackTime.text(p.snapshot.value.positionMs)) / \(PlaybackTime.text(16_000))"
+            XCTAssertTrue(h.shows(time), "paused: the controls are there\n" + h.dump()); XCTAssertTrue(h.shows("A caption"))
             p.snapshot.value.state = .playing; h.frame()
-            p.snapshot.value.state = .failed("Gone"); h.frame()
+            XCTAssertTrue(h.shows(time), "it only just began to play")
+            // The wait is one of real time.
+            let end = Date().addingTimeInterval(Double(ControlsRules.hideAfterMs) / 1000 + 5)
+            while h.shows(time), Date() < end { h.frame(); usleep(20_000) }
+            XCTAssertFalse(h.shows(time), "hidden while it plays"); XCTAssertTrue(h.shows("A caption"), "the words stay")
+            h.tap(20, 20)
+            XCTAssertTrue(h.shows(time), "a tap brings them back")
+            p.snapshot.value.state = .failed("Gone"); h.frame(); h.settle()
+            XCTAssertTrue(h.shows("Gone")); XCTAssertTrue(h.shows(time), "stopped: they are there")
             h.close()
         }
     }
