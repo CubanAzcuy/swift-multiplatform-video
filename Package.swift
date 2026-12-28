@@ -37,8 +37,11 @@ package.targets.append(.systemLibrary(name: "CMpv", pkgConfig: "mpv", providers:
 package.targets[0].dependencies.append(.target(name: "CMpv", condition: .when(platforms: [.linux])))
 #endif
 
-// AetherEngine, unmodified and by version (LGPL-3.0): the player on every Apple platform. Mac Catalyst needs 7.87. A Linux host neither fetches nor builds it.
+// AetherEngine, unmodified and by version (LGPL-3.0): the player on every Apple platform. Mac Catalyst needs 7.87. A Linux host
+// neither fetches nor builds it, nor does `compose-android` (it sets COMPOSE_PLATFORM): it brings 900 MB of FFmpeg.
 #if os(macOS)
-package.dependencies.append(.package(url: "https://github.com/superuser404notfound/AetherEngine", exact: "7.87.0"))
-package.targets[0].dependencies.append(.product(name: "AetherEngine", package: "AetherEngine", condition: .when(platforms: [.iOS, .tvOS, .macCatalyst, .visionOS])))
+if Context.environment["COMPOSE_PLATFORM"] != "android" {
+    package.dependencies.append(.package(url: "https://github.com/superuser404notfound/AetherEngine", exact: "7.87.0"))
+    package.targets[0].dependencies.append(.product(name: "AetherEngine", package: "AetherEngine", condition: .when(platforms: [.iOS, .tvOS, .macCatalyst, .visionOS])))
+}
 #endif
