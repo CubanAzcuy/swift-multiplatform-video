@@ -21,8 +21,14 @@ final class AndroidPlayerTests: XCTestCase {
         XCTAssertTrue(ok(e.snapshot.value), "\(what): \(e.snapshot.value)", file: file, line: line)
     }
 
+    private func player() throws -> ExoPlayerEngine {
+        var context: JavaObject?
+        try runComposeUiTest { t in try t.setContent { context = LocalContext.current } }
+        return ExoPlayerEngine(context: try XCTUnwrap(context), options: PlayerOptions())
+    }
+
     func testPlaysPausesSeeksAndEnds() async throws {
-        let e = ExoPlayerEngine(options: PlayerOptions())
+        let e = try player()
         defer { e.release() }
         e.open(MediaSource(media("clip.mp4"), title: "Clip"))
         try await wait(e, "plays") { $0.state == .playing && $0.positionMs > 200 }
@@ -44,7 +50,7 @@ final class AndroidPlayerTests: XCTestCase {
     }
 
     func testStartsWhereAskedAndRefusesMpv() async throws {
-        let e = ExoPlayerEngine(options: PlayerOptions())
+        let e = try player()
         defer { e.release() }
         e.open(MediaSource(media("clip.mp4"), startPositionMs: 4_000))
         try await wait(e, "starts at 4 s") { $0.state == .playing && $0.positionMs >= 3_500 }
@@ -53,7 +59,7 @@ final class AndroidPlayerTests: XCTestCase {
     }
 
     func testAMissingFileFails() async throws {
-        let e = ExoPlayerEngine(options: PlayerOptions())
+        let e = try player()
         defer { e.release() }
         e.open(MediaSource("/no/such/file.mp4"))
         try await wait(e, "fails") { if case .failed = $0.state { return true }; return false }
@@ -62,7 +68,7 @@ final class AndroidPlayerTests: XCTestCase {
     }
 
     func testAnMkvWithTwoAudioTracksAndSubtitles() async throws {
-        let e = ExoPlayerEngine(options: PlayerOptions())
+        let e = try player()
         defer { e.release() }
         e.open(MediaSource(media("h264.mkv")))
         try await wait(e, "plays") { $0.state == .playing && $0.positionMs > 200 }
@@ -83,7 +89,7 @@ final class AndroidPlayerTests: XCTestCase {
     func testHeadersAreSent() async throws {
         let server = try XCTUnwrap(HeaderServer())
         defer { server.stop() }
-        let e = ExoPlayerEngine(options: PlayerOptions())
+        let e = try player()
         defer { e.release() }
         e.open(MediaSource("http://127.0.0.1:\(server.port)/film.mp4", headers: ["X-Key": "abc"]))
         try await wait(e, "a 404 fails", 30) { if case .failed = $0.state { return true }; return false }
