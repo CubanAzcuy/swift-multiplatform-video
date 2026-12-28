@@ -137,6 +137,29 @@ final class ApplePlayerTests: XCTestCase {
         }
     }
 
+    /// Without the options for them, a player neither goes on in the background nor asks for it.
+    func testADefaultPlayerDoesNotAskForBackgroundPlayback() {
+        let e = Player()
+        defer { e.release() }
+        e.open(MediaSource(media("clip.mp4")))
+        wait("plays: \(e.snapshot.value)") { e.snapshot.value.state == .playing }
+        if let player = e.avPlayer { XCTAssertNotEqual(player.audiovisualBackgroundPlaybackPolicy, .continuesIfPossible) }
+        XCTAssertNil(MPNowPlayingInfoCenter.default().nowPlayingInfo?[MPMediaItemPropertyTitle])
+    }
+
+    /// An http source is asked for with the headers it was given.
+    func testHeadersAreSent() throws {
+        let server = try XCTUnwrap(HeaderServer())
+        defer { server.stop() }
+        let e = Player()
+        defer { e.release() }
+        e.open(MediaSource("http://127.0.0.1:\(server.port)/film.mp4", headers: ["X-Key": "abc"]))
+        wait("asks", 30) { !server.requests.isEmpty }
+        let first = try XCTUnwrap(server.requests.first)
+        XCTAssertTrue(first.contains("/film.mp4 "), first)
+        XCTAssertTrue(first.lowercased().contains("x-key: abc\r\n"), first)
+    }
+
     func testASeekBeforeTheStartGoesToTheStart() {
         let e = Player()
         defer { e.release() }
