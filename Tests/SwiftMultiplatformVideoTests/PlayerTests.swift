@@ -23,7 +23,7 @@ import Foundation
 @testable import SwiftMultiplatform
 #endif
 
-private final class FakePlayer: VideoPlayerEngine {
+final class FakePlayer: VideoPlayerEngine {
     let snapshot = mutableStateOf(PlaybackSnapshot())
     var calls: [String] = []
     func open(_ source: MediaSource) { calls.append("open \(source.url)") }

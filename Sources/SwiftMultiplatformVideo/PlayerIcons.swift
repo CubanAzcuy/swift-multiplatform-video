@@ -29,5 +29,18 @@ package enum PlayerIcons {
     nonisolated(unsafe) package static let subtitles = icon("M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zM4 12h4v2H4v-2zm10 6H4v-2h10v2zm6 0h-4v-2h4v2zm0-4H10v-2h10v2z")
     nonisolated(unsafe) package static let audio = icon("M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z")
     nonisolated(unsafe) package static let pip = icon("M19 11h-8v6h8v-6zm4 8V4.98C23 3.88 22.1 3 21 3H3c-1.1 0-2 .88-2 1.98V19c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2zm-2 .02H3V4.97h18v14.05z")
+    static func of(_ s: PlayerSymbol) -> ImageVector {
+        switch s {
+        case .play: return play
+        case .pause: return pause
+        case .back10: return back10
+        case .forward10: return forward10
+        case .fullscreen: return fullscreen
+        case .fullscreenExit: return fullscreenExit
+        case .subtitles: return subtitles
+        case .audio: return audio
+        case .pip: return pip
+        }
+    }
 }
 #endif

@@ -261,6 +261,28 @@ final class ApplePlayerTests: XCTestCase {
         }
     }
 
+    /// The controls in Apple's look: they press, they hide while it plays, a tap brings them back.
+    func testTheControls() throws {
+        let p = FakePlayer()
+        p.snapshot.value.state = .paused; p.snapshot.value.durationMs = 16_000
+        p.snapshot.value.tracks = Media3State.tracks("1\t1:0\ten\t1\tEnglish\n1\t1:1\tfr\t0\tFrench\n2\t2:0\tes\t0\tSpanish")
+        p.snapshot.value.cues = [SubtitleCue("A caption")]
+        try runComposeUiTest(size: CGSize(width: 400, height: 400)) { t in
+            try t.setContent { SwiftMultiplatformVideo.VideoPlayer(engine: p, modifier: Modifier.empty.size(400, 240)) }
+            try t.onNodeWithText("0:00 / 0:16").assertIsDisplayed(); try t.onNodeWithText("A caption").assertIsDisplayed()
+            for label in ["Subtitles", "Audio track", "Playback speed 1×", "Position"] { XCTAssertFalse(t.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isEmpty, label) }
+            try t.onNodeWithContentDescription("Forward 10 seconds").performClick()
+            try t.onNodeWithContentDescription("Full screen").performClick(); XCTAssertTrue(p.snapshot.value.isFullScreen)
+            try t.onNodeWithContentDescription("Play").performClick()
+            XCTAssertEqual(p.calls, ["seek 10000", "play"])
+            try t.waitForIdle(); try t.onNodeWithContentDescription("Pause").assertIsDisplayed()
+            self.wait("they hide while it plays", Double(ControlsRules.hideAfterMs) / 1000 + 5) { try? t.waitForIdle(); return t.onAllNodesWithContentDescription("Pause").fetchSemanticsNodes().isEmpty }
+            try t.onNodeWithText("A caption").assertIsDisplayed()
+            try t.onRoot().performTouchInput { $0.click(CGPoint(x: 30, y: 30)) }; try t.waitForIdle()
+            try t.onNodeWithContentDescription("Pause").assertIsDisplayed()
+        }
+    }
+
     func testASubtitleFileOfItsOwn() {
         let e = Player()
         defer { e.release() }

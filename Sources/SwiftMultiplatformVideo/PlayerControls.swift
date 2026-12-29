@@ -15,13 +15,17 @@
  */
 // Modified for SwiftMultiplatform: the controls over the video, in Compose. They hide by themselves while it plays, a tap or a key
 // brings them back, and a TV remote works them.
+#if canImport(UIKit) || os(Android) || os(Linux)
 #if os(Android) || os(Linux)
 import SwiftMultiplatformFoundation
+#else
+import UIKit
+#endif
 import SwiftMultiplatform
 import SwiftMultiplatformRuntime
 
-private enum PlayerMenu: Int { case none, speed, audio, subtitles }
-private let speeds: [Float] = [0.5, 0.75, 1, 1.25, 1.5, 2]
+enum PlayerMenu: Int { case none, speed, audio, subtitles }
+let playerSpeeds: [Float] = [0.5, 0.75, 1, 1.25, 1.5, 2]
 
 private func playerKey(_ k: Key) -> PlayerKey {
     switch k {
@@ -35,7 +39,11 @@ private func playerKey(_ k: Key) -> PlayerKey {
     }
 }
 
+/// What the buttons show: Material's icons on Android and Linux, SF Symbols on Apple's systems.
+enum PlayerSymbol { case play, pause, back10, forward10, fullscreen, fullscreenExit, subtitles, audio, pip }
+
 /// The picture, its subtitles and (with `controls`) the controls, on black.
+@Composable
 public func VideoPlayer(engine: any VideoPlayerEngine, modifier: Modifier = .empty, contentMode: VideoContentMode = .fit, controls: Bool = true,
                         file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     Box(modifier.background(Color(0xFF000000)), file: file, line: line, column: column) {
@@ -43,10 +51,12 @@ public func VideoPlayer(engine: any VideoPlayerEngine, modifier: Modifier = .emp
         SubtitlePictures(engine: engine, contentMode: contentMode, modifier: Modifier.empty.fillMaxSize())
         SubtitleOverlay(engine: engine, modifier: Modifier.empty.align(.bottomCenter).padding(EdgeInsets(left: 16, top: 0, right: 16, bottom: 28)))
         // A picture in picture window has the system's own buttons.
-        if controls && !engine.snapshot.value.isPictureInPicture { PlayerControls(engine: engine) }
+        let small = remember(ObjectIdentifier(engine), file: file, line: line, column: column) { derivedStateOf { engine.snapshot.value.isPictureInPicture } }
+        if controls && !small.value { PlayerControls(engine: engine) }
     }
 }
 
+@Composable
 public func PlayerControls(engine: any VideoPlayerEngine, modifier: Modifier = .empty, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let visible = remember(file: file, line: line, column: column) { mutableStateOf(true) }
     let touched = remember(file: file, line: line, column: column &+ 1) { mutableStateOf(0) }
@@ -56,7 +66,12 @@ public func PlayerControls(engine: any VideoPlayerEngine, modifier: Modifier = .
     let whole = remember(file: file, line: line, column: column &+ 5) { FocusRequester() }
     let main = remember(file: file, line: line, column: column &+ 6) { FocusRequester() }
     let inside = remember(file: file, line: line, column: column &+ 7) { mutableStateOf(false) }
-    let s = engine.snapshot.value
+    // All but what moves four times a second or more, which the time, the seek bar and the subtitles read by themselves: a tick
+    // then composes only those anew.
+    let steady = remember(ObjectIdentifier(engine), file: file, line: line, column: column &+ 8) {
+        derivedStateOf { var s = engine.snapshot.value; s.positionMs = 0; s.bufferedMs = 0; s.cues = []; return s }
+    }
+    let s = steady.value
     // A track menu that left with its tracks never said it was dismissed.
     let menuOpen = menu.value == PlayerMenu.speed.rawValue || menu.value == PlayerMenu.audio.rawValue && s.tracks(.audio).count > 1
         || menu.value == PlayerMenu.subtitles.rawValue && !s.tracks(.subtitle).isEmpty
@@ -103,34 +118,28 @@ public func PlayerControls(engine: any VideoPlayerEngine, modifier: Modifier = .
             .pointerInput(true) { scope in
                 try await scope.detectTapGestures(onTap: { _ in byKey.value = false; if visible.value { visible.value = false } else { use() } })
             }, file: file, line: line, column: column) {
-        if s.state == .buffering { CircularProgressIndicator(modifier: Modifier.empty.align(.center).size(72), color: .white) }
+        if s.state == .buffering { PlayerSpinner(Modifier.empty.align(.center)) }
         if case .failed(let message) = s.state {
             Text(message, modifier: Modifier.empty.align(.topCenter).padding(16).semantics { $0.liveRegion = .polite }, color: .white, textAlign: .center)
         }
         if visible.value {
             Box(Modifier.empty.fillMaxSize().background(Color(0x66000000))) {}
             Row(Modifier.empty.align(.center), horizontalArrangement: .spacedBy(24), verticalAlignment: .center) {
-                PlayerButton(PlayerIcons.back10, "Back 10 seconds", size: 36) { engine.skip(byMs: -ControlsRules.skipMs); use() }
-                PlayerButton(s.isPlayingOrBuffering ? PlayerIcons.pause : PlayerIcons.play, s.isPlayingOrBuffering ? "Pause" : "Play", size: 48,
+                PlayerButton(.back10, "Back 10 seconds", size: 36) { engine.skip(byMs: -ControlsRules.skipMs); use() }
+                PlayerButton(s.isPlayingOrBuffering ? PlayerSymbol.pause : .play, s.isPlayingOrBuffering ? "Pause" : "Play", size: 48,
                         modifier: Modifier.empty.focusRequester(main)) { engine.togglePlayPause(); use() }
-                PlayerButton(PlayerIcons.forward10, "Forward 10 seconds", size: 36) { engine.skip(byMs: ControlsRules.skipMs); use() }
+                PlayerButton(.forward10, "Forward 10 seconds", size: 36) { engine.skip(byMs: ControlsRules.skipMs); use() }
             }
             Column(Modifier.empty.align(.bottomCenter).fillMaxWidth().padding(horizontal: 8)) {
-                SeekBar(engine: engine, scrub: scrub, use: use)
+                PlayerSeekBar(engine: engine, scrub: scrub, use: use)
                 Row(Modifier.empty.fillMaxWidth(), verticalAlignment: .center) {
-                    let at = scrub.value >= 0 ? scrub.value : s.positionMs
-                    // A live stream has no length to show.
-                    let total = s.durationMs > 0
-                    Text(total ? "\(PlaybackTime.text(at)) / \(PlaybackTime.text(s.durationMs))" : PlaybackTime.text(at),
-                         modifier: Modifier.empty.padding(start: 8).semantics {
-                             $0.contentDescription = total ? "\(PlaybackTime.spoken(at)) of \(PlaybackTime.spoken(s.durationMs))" : PlaybackTime.spoken(at)
-                         }, size: 13, color: .white)
+                    PlayerTime(engine: engine, scrub: scrub)
                     Spacer(Modifier.empty.weight(1))
-                    if !s.tracks(.subtitle).isEmpty { TrackMenu(engine: engine, kind: .subtitle, menu: menu, icon: PlayerIcons.subtitles, label: "Subtitles", use: use) }
-                    if s.tracks(.audio).count > 1 { TrackMenu(engine: engine, kind: .audio, menu: menu, icon: PlayerIcons.audio, label: "Audio track", use: use) }
-                    SpeedMenu(engine: engine, menu: menu, use: use)
-                    if engine.supportsPictureInPicture { PlayerButton(PlayerIcons.pip, "Picture in picture") { engine.enterPictureInPicture() } }
-                    PlayerButton(s.isFullScreen ? PlayerIcons.fullscreenExit : PlayerIcons.fullscreen, s.isFullScreen ? "Leave full screen" : "Full screen") {
+                    if !s.tracks(.subtitle).isEmpty { TrackMenu(engine: engine, kind: .subtitle, tracks: s.tracks(.subtitle), menu: menu, icon: .subtitles, label: "Subtitles", use: use) }
+                    if s.tracks(.audio).count > 1 { TrackMenu(engine: engine, kind: .audio, tracks: s.tracks(.audio), menu: menu, icon: .audio, label: "Audio track", use: use) }
+                    SpeedMenu(engine: engine, speed: s.speed, menu: menu, use: use)
+                    if engine.supportsPictureInPicture { PlayerButton(.pip, "Picture in picture") { engine.enterPictureInPicture() } }
+                    PlayerButton(s.isFullScreen ? PlayerSymbol.fullscreenExit : .fullscreen, s.isFullScreen ? "Leave full screen" : "Full screen") {
                         engine.setFullScreen(!s.isFullScreen); use()
                     }
                 }
@@ -139,64 +148,33 @@ public func PlayerControls(engine: any VideoPlayerEngine, modifier: Modifier = .
     }
 }
 
-private func PlayerButton(_ icon: ImageVector, _ label: String, size: CGFloat = 24, modifier: Modifier = .empty,
-                     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, action: @escaping () -> Void) {
-    IconButton(onClick: action, modifier: modifier.size(max(size + 16, 48)), file: file, line: line, column: column) {
-        Icon(imageVector: icon, contentDescription: label, modifier: Modifier.empty.size(size), tint: .white)
-    }
+/// Where the video is, and how long.
+@Composable
+private func PlayerTime(engine: any VideoPlayerEngine, scrub: MutableState<Int64>) {
+    let s = engine.snapshot.value, at = scrub.value >= 0 ? scrub.value : s.positionMs
+    // A live stream has no length to show.
+    let total = s.durationMs > 0
+    Text(total ? "\(PlaybackTime.text(at)) / \(PlaybackTime.text(s.durationMs))" : PlaybackTime.text(at),
+         modifier: Modifier.empty.padding(start: 8).semantics {
+             $0.contentDescription = total ? "\(PlaybackTime.spoken(at)) of \(PlaybackTime.spoken(s.durationMs))" : PlaybackTime.spoken(at)
+         }, size: 13, color: .white)
 }
 
-/// The position, what is buffered beyond it, and a thumb to drag. The video moves there when the finger lets go.
-private func SeekBar(engine: any VideoPlayerEngine, scrub: MutableState<Int64>, use: @escaping () -> Void,
-                     file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    let s = engine.snapshot.value
-    let bar = remember(file: file, line: line, column: column) { SliderState() }
-    let at = scrub.value >= 0 ? scrub.value : s.positionMs, duration = s.durationMs, buffered = PlaybackTime.fraction(s.bufferedMs, duration)
-    bar.value = PlaybackTime.fraction(at, duration)
-    let rtl = LocalLayoutDirection.current == .rtl
-    Slider(state: bar, onValueChange: { v in scrub.value = PlaybackTime.position(v, duration); use() },
-           modifier: Modifier.empty.fillMaxWidth().semantics { $0.contentDescription = "Position"; $0.stateDescription = "\(PlaybackTime.spoken(at)) of \(PlaybackTime.spoken(duration))" },
-           enabled: duration > 0,
-           onValueChangeFinished: { if scrub.value >= 0 { engine.seek(toMs: scrub.value) }; scrub.value = -1; use() },
-           track: { state in
-               Canvas(Modifier.empty.fillMaxWidth().height(4)) { d in
-                   func part(_ f: Float, _ color: Color) {
-                       let w = d.size.width * CGFloat(f)
-                       d.drawRect(color, topLeft: CGPoint(x: rtl ? d.size.width - w : 0, y: 0), size: CGSize(width: w, height: d.size.height))
-                   }
-                   part(1, Color(0x55FFFFFF)); part(buffered, Color(0xAAFFFFFF)); part(state.coercedValueAsFraction, Color(0xFFFF5252))
-               }
-           }, file: file, line: line, column: column)
+/// One line of a menu of the controls.
+struct PlayerChoice {
+    let title: String, isSelected: Bool, choose: () -> Void
 }
 
-private func SpeedMenu(engine: any VideoPlayerEngine, menu: MutableState<Int>, use: @escaping () -> Void, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    let speed = engine.snapshot.value.speed
+private func SpeedMenu(engine: any VideoPlayerEngine, speed: Float, menu: MutableState<Int>, use: @escaping () -> Void, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     func name(_ v: Float) -> String { v == v.rounded() ? "\(Int(v))x" : "\(v)x" }
-    Box(file: file, line: line, column: column) {
-        TextButton(onClick: { menu.value = PlayerMenu.speed.rawValue; use() }, modifier: Modifier.empty.semantics { $0.contentDescription = "Playback speed \(name(speed))" }) {
-            Text(name(speed), color: .white)
-        }
-        DropdownMenu(expanded: menu.value == PlayerMenu.speed.rawValue, onDismissRequest: { menu.value = 0; use() }) {
-            for v in speeds {
-                key(v) { DropdownMenuItem(text: { Text(v == speed ? "\(name(v))  ✓" : name(v)) }, onClick: { engine.setSpeed(v); menu.value = 0; use() }) }
-            }
-        }
-    }
+    PlayerMenuButton(symbol: nil, title: name(speed), label: "Playback speed \(name(speed))", own: .speed, menu: menu, use: use,
+                     choices: playerSpeeds.map { v in PlayerChoice(title: name(v), isSelected: v == speed) { engine.setSpeed(v) } }, file: file, line: line, column: column)
 }
 
-private func TrackMenu(engine: any VideoPlayerEngine, kind: TrackKind, menu: MutableState<Int>, icon: ImageVector, label: String, use: @escaping () -> Void,
+private func TrackMenu(engine: any VideoPlayerEngine, kind: TrackKind, tracks: [MediaTrack], menu: MutableState<Int>, icon: PlayerSymbol, label: String, use: @escaping () -> Void,
                        file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    let tracks = engine.snapshot.value.tracks(kind), own = kind == .audio ? PlayerMenu.audio : PlayerMenu.subtitles
-    Box(file: file, line: line, column: column) {
-        PlayerButton(icon, label) { menu.value = own.rawValue; use() }
-        DropdownMenu(expanded: menu.value == own.rawValue, onDismissRequest: { menu.value = 0; use() }) {
-            if kind == .subtitle {
-                DropdownMenuItem(text: { Text(tracks.contains { $0.isSelected } ? "Off" : "Off  ✓") }, onClick: { engine.selectTrack(kind, id: nil); menu.value = 0; use() })
-            }
-            for t in tracks {
-                key(t.id) { DropdownMenuItem(text: { Text(t.isSelected ? "\(t.label)  ✓" : t.label) }, onClick: { engine.selectTrack(kind, id: t.id); menu.value = 0; use() }) }
-            }
-        }
-    }
+    let off = kind == .subtitle ? [PlayerChoice(title: "Off", isSelected: !tracks.contains { $0.isSelected }) { engine.selectTrack(kind, id: nil) }] : []
+    PlayerMenuButton(symbol: icon, title: "", label: label, own: kind == .audio ? .audio : .subtitles, menu: menu, use: use,
+                     choices: off + tracks.map { t in PlayerChoice(title: t.label, isSelected: t.isSelected) { engine.selectTrack(kind, id: t.id) } }, file: file, line: line, column: column)
 }
 #endif
