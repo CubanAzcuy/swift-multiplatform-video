@@ -133,7 +133,7 @@ public func PlayerControls(engine: any VideoPlayerEngine, modifier: Modifier = .
                         modifier: Modifier.empty.focusRequester(main)) { engine.togglePlayPause(); use() }
                 PlayerButton(.forward10, "Forward 10 seconds", size: 36) { engine.skip(byMs: ControlsRules.skipMs); use() }
             }
-            DisposableEffect(true) { scope in scope.onDispose { onBarHeightChange?(0) } }
+            DisposableEffect(true) { return { onBarHeightChange?(0) } }
             Column(Modifier.empty.align(.bottomCenter).fillMaxWidth().onSizeChanged { onBarHeightChange?($0.height) }.padding(horizontal: 8)) {
                 PlayerSeekBar(engine: engine, scrub: scrub, use: use)
                 Row(Modifier.empty.fillMaxWidth(), verticalAlignment: .center) {
