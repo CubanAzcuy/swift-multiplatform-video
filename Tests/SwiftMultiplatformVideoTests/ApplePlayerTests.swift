@@ -270,13 +270,13 @@ final class ApplePlayerTests: XCTestCase {
         try runComposeUiTest(size: CGSize(width: 400, height: 400)) { t in
             try t.setContent { SwiftMultiplatformVideo.VideoPlayer(engine: p, modifier: Modifier.empty.size(400, 240)) }
             try t.onNodeWithText("0:00 / 0:16").assertIsDisplayed(); try t.onNodeWithText("A caption").assertIsDisplayed()
-            for label in ["Subtitles", "Audio track", "Playback speed 1×", "Position"] { XCTAssertFalse(t.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isEmpty, label) }
+            for label in ["Subtitles", "Audio track", "Playback speed 1x", "Position"] { XCTAssertFalse(try t.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isEmpty, label) }
             try t.onNodeWithContentDescription("Forward 10 seconds").performClick()
             try t.onNodeWithContentDescription("Full screen").performClick(); XCTAssertTrue(p.snapshot.value.isFullScreen)
             try t.onNodeWithContentDescription("Play").performClick()
             XCTAssertEqual(p.calls, ["seek 10000", "play"])
             try t.waitForIdle(); try t.onNodeWithContentDescription("Pause").assertIsDisplayed()
-            self.wait("they hide while it plays", Double(ControlsRules.hideAfterMs) / 1000 + 5) { try? t.waitForIdle(); return t.onAllNodesWithContentDescription("Pause").fetchSemanticsNodes().isEmpty }
+            self.wait("they hide while it plays", Double(ControlsRules.hideAfterMs) / 1000 + 5) { try? t.waitForIdle(); return (try? t.onAllNodesWithContentDescription("Pause").fetchSemanticsNodes().isEmpty) ?? false }
             try t.onNodeWithText("A caption").assertIsDisplayed()
             try t.onRoot().performTouchInput { $0.click(CGPoint(x: 30, y: 30)) }; try t.waitForIdle()
             try t.onNodeWithContentDescription("Pause").assertIsDisplayed()
