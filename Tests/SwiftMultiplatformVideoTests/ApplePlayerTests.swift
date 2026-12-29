@@ -271,6 +271,7 @@ final class ApplePlayerTests: XCTestCase {
             try t.setContent { SwiftMultiplatformVideo.VideoPlayer(engine: p, modifier: Modifier.empty.size(400, 240)) }
             try t.onNodeWithText("0:00 / 0:16").assertIsDisplayed(); try t.onNodeWithText("A caption").assertIsDisplayed()
             for label in ["Subtitles", "Audio track", "Playback speed 1x", "Position"] { XCTAssertFalse(try t.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isEmpty, label) }
+            try self.keepPicture(of: t, "controls")
             try t.onNodeWithContentDescription("Forward 10 seconds").performClick()
             try t.onNodeWithContentDescription("Full screen").performClick(); XCTAssertTrue(p.snapshot.value.isFullScreen)
             try t.onNodeWithContentDescription("Play").performClick()
@@ -281,6 +282,12 @@ final class ApplePlayerTests: XCTestCase {
             try t.onRoot().performTouchInput { $0.click(CGPoint(x: 30, y: 30)) }; try t.waitForIdle()
             try t.onNodeWithContentDescription("Pause").assertIsDisplayed()
         }
+    }
+
+    /// With `MC_SHOTS=<folder>`, to look at.
+    private func keepPicture(of t: ComposeUiTest, _ name: String) throws {
+        guard let dir = ProcessInfo.processInfo.environment["MC_SHOTS"] else { return }
+        try t.onRoot().captureToImage().pngData()?.write(to: URL(fileURLWithPath: dir).appendingPathComponent("video-\(name).png"))
     }
 
     func testASubtitleFileOfItsOwn() {
