@@ -24,10 +24,10 @@ func Trailer(url: String) {
 
 | Platform | Player | State |
 |---|---|---|
-| iPhone, iPad, Apple TV | [AetherEngine](https://github.com/superuser404notfound/AetherEngine) | Written, not yet tried in an app |
+| iPhone, iPad, Apple TV | [AetherEngine](https://github.com/superuser404notfound/AetherEngine) | Plays in a sample app on the iPhone, iPad and Apple TV simulators. Not yet tried on a device |
 | Mac (Catalyst) | [AetherEngine](https://github.com/superuser404notfound/AetherEngine) | Its tests pass (MKV, AV1, subtitles, seeking); not yet tried in an app |
-| Android, Android TV | Media3's ExoPlayer | Plays in the sample app on an emulator. Not yet tried on a device |
-| Linux | libmpv | Plays in tests. Not yet tried in a window or with sound |
+| Android, Android TV | Media3's ExoPlayer | Plays in sample apps on phones and on a SHIELD TV |
+| Linux | libmpv | Plays in a sample app in a window. Sound not checked |
 | Windows | libmpv | Not started |
 
 Needs iOS 17.4, tvOS 17.4 or macOS 14.4 and later.
