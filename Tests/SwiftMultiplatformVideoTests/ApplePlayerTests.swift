@@ -160,6 +160,21 @@ final class ApplePlayerTests: XCTestCase {
         XCTAssertTrue(first.lowercased().contains("x-key: abc\r\n"), first)
     }
 
+    /// A live stream plays and has no length.
+    func testALiveStreamPlaysAndHasNoLength() throws {
+        let live = LiveStream(segments: try (0..<16).map { [UInt8](try Data(contentsOf: URL(fileURLWithPath: media("live/\($0).ts")))) })
+        let server = try XCTUnwrap(HeaderServer(answer: live.answer))
+        defer { server.stop() }
+        let e = Player()
+        defer { e.release() }
+        e.open(MediaSource("http://127.0.0.1:\(server.port)/live.m3u8"))
+        wait("plays: \(e.snapshot.value) \(server.requests.count)", 30) { e.snapshot.value.state == .playing && e.snapshot.value.positionMs > 0 }
+        XCTAssertEqual(e.snapshot.value.durationMs, 0)
+        let at = e.snapshot.value.positionMs
+        wait("goes on: \(e.snapshot.value)") { e.snapshot.value.positionMs > at + 1000 }
+        XCTAssertEqual(e.snapshot.value.durationMs, 0)
+    }
+
     func testASeekBeforeTheStartGoesToTheStart() {
         let e = Player()
         defer { e.release() }
