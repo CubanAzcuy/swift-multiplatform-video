@@ -274,6 +274,7 @@ final class ApplePlayerTests: XCTestCase {
             try self.keepPicture(of: t, "controls")
             let caption = try t.onNodeWithText("A caption").fetchSemanticsNode().boundsInRoot
             XCTAssertLessThanOrEqual(caption.maxY, try t.onNodeWithContentDescription("Position").fetchSemanticsNode().boundsInRoot.minY + 0.5, "the text is above the bar")
+            XCTAssertGreaterThanOrEqual(caption.minY, try t.onNodeWithContentDescription("Play").fetchSemanticsNode().boundsInRoot.maxY, "and below the buttons")
             try t.onNodeWithContentDescription("Forward 10 seconds").performClick()
             try t.onNodeWithContentDescription("Full screen").performClick(); XCTAssertTrue(p.snapshot.value.isFullScreen)
             try t.onNodeWithContentDescription("Play").performClick()

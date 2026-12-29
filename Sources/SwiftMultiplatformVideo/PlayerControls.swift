@@ -40,6 +40,9 @@ private func playerKey(_ k: Key) -> PlayerKey {
 }
 
 /// What the buttons show: Material's icons on Android and Linux, SF Symbols on Apple's systems.
+/// Below this height the middle buttons, a line of subtitles and the bar don't fit with the buttons in the middle.
+private let smallPlayerHeight: CGFloat = 300
+
 enum PlayerSymbol { case play, pause, back10, forward10, fullscreen, fullscreenExit, subtitles, audio, pip }
 
 /// The picture, its subtitles and (with `controls`) the controls, on black.
@@ -75,6 +78,8 @@ public func PlayerControls(engine: any VideoPlayerEngine, modifier: Modifier = .
         derivedStateOf { var s = engine.snapshot.value; s.positionMs = 0; s.bufferedMs = 0; s.cues = []; return s }
     }
     let s = steady.value
+    let height = remember(file: file, line: line, column: column &+ 9) { mutableStateOf(CGFloat(0)) }
+    let bar = remember(file: file, line: line, column: column &+ 10) { mutableStateOf(CGFloat(0)) }
     // A track menu that left with its tracks never said it was dismissed.
     let menuOpen = menu.value == PlayerMenu.speed.rawValue || menu.value == PlayerMenu.audio.rawValue && s.tracks(.audio).count > 1
         || menu.value == PlayerMenu.subtitles.rawValue && !s.tracks(.subtitle).isEmpty
@@ -117,7 +122,7 @@ public func PlayerControls(engine: any VideoPlayerEngine, modifier: Modifier = .
         return action != .pass
     }
 
-    Box(modifier.fillMaxSize().onPreviewKeyEvent { key($0) }.onFocusChanged { inside.value = $0.hasFocus }.focusRequester(whole).focusable()
+    Box(modifier.fillMaxSize().onSizeChanged { height.value = $0.height }.onPreviewKeyEvent { key($0) }.onFocusChanged { inside.value = $0.hasFocus }.focusRequester(whole).focusable()
             .pointerInput(true) { scope in
                 try await scope.detectTapGestures(onTap: { _ in byKey.value = false; if visible.value { visible.value = false } else { use() } })
             }, file: file, line: line, column: column) {
@@ -127,14 +132,15 @@ public func PlayerControls(engine: any VideoPlayerEngine, modifier: Modifier = .
         }
         if visible.value {
             Box(Modifier.empty.fillMaxSize().background(Color(0x66000000))) {}
-            Row(Modifier.empty.align(.center), horizontalArrangement: .spacedBy(24), verticalAlignment: .center) {
+            // A small player has them above the bar, with room for a line of subtitles in between; a large one in its middle.
+            Row(Modifier.empty.align(.center).padding(EdgeInsets(left: 0, top: 0, right: 0, bottom: height.value < smallPlayerHeight ? bar.value : 0)), horizontalArrangement: .spacedBy(24), verticalAlignment: .center) {
                 PlayerButton(.back10, "Back 10 seconds", size: 36) { engine.skip(byMs: -ControlsRules.skipMs); use() }
                 PlayerButton(s.isPlayingOrBuffering ? PlayerSymbol.pause : .play, s.isPlayingOrBuffering ? "Pause" : "Play", size: 48,
                         modifier: Modifier.empty.focusRequester(main)) { engine.togglePlayPause(); use() }
                 PlayerButton(.forward10, "Forward 10 seconds", size: 36) { engine.skip(byMs: ControlsRules.skipMs); use() }
             }
             DisposableEffect(true) { return { onBarHeightChange?(0) } }
-            Column(Modifier.empty.align(.bottomCenter).fillMaxWidth().onSizeChanged { onBarHeightChange?($0.height) }.padding(horizontal: 8)) {
+            Column(Modifier.empty.align(.bottomCenter).fillMaxWidth().onSizeChanged { bar.value = $0.height; onBarHeightChange?($0.height) }.padding(horizontal: 8)) {
                 PlayerSeekBar(engine: engine, scrub: scrub, use: use)
                 Row(Modifier.empty.fillMaxWidth(), verticalAlignment: .center) {
                     PlayerTime(engine: engine, scrub: scrub)
