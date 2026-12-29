@@ -72,7 +72,7 @@ open list, then hides the controls, and then goes to your own `BackHandler`. [Ex
 .package(url: "https://github.com/CubanAzcuy/swift-multiplatform-video.git", branch: "main")
 ```
 
-- **Android:** the app also adds the Gradle library in `android/`, which brings Media3.
+- **Android:** nothing more in an app made with `swift-multiplatform new`: `swift-multiplatform android build` adds the Kotlin half with Media3.
 - **Linux:** `apt install libmpv-dev`. This is for development only: its license doesn't fit an app you ship. `Tools/build-libmpv-linux.sh` is meant to
   build an LGPL version for that, but hasn't been run yet.
 
