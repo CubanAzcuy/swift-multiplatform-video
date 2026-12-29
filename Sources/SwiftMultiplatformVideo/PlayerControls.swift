@@ -49,15 +49,18 @@ public func VideoPlayer(engine: any VideoPlayerEngine, modifier: Modifier = .emp
     Box(modifier.background(Color(0xFF000000)), file: file, line: line, column: column) {
         VideoSurface(engine: engine, modifier: Modifier.empty.fillMaxSize(), contentMode: contentMode)
         SubtitlePictures(engine: engine, contentMode: contentMode, modifier: Modifier.empty.fillMaxSize())
-        SubtitleOverlay(engine: engine, modifier: Modifier.empty.align(.bottomCenter).padding(EdgeInsets(left: 16, top: 0, right: 16, bottom: 28)))
+        // The text stands above the bar and its buttons while they show.
+        let bar = remember(file: file, line: line, column: column &+ 1) { mutableStateOf(CGFloat(0)) }
+        SubtitleOverlay(engine: engine, modifier: Modifier.empty.align(.bottomCenter).padding(EdgeInsets(left: 16, top: 0, right: 16, bottom: max(28, bar.value))))
         // A picture in picture window has the system's own buttons.
         let small = remember(ObjectIdentifier(engine), file: file, line: line, column: column) { derivedStateOf { engine.snapshot.value.isPictureInPicture } }
-        if controls && !small.value { PlayerControls(engine: engine) }
+        if controls && !small.value { PlayerControls(engine: engine, onBarHeightChange: { bar.value = $0 }) }
     }
 }
 
+/// - Parameter onBarHeightChange: how much of the bottom the seek bar and its buttons take, 0 while they are hidden: for subtitles that stand above them.
 @Composable
-public func PlayerControls(engine: any VideoPlayerEngine, modifier: Modifier = .empty, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
+public func PlayerControls(engine: any VideoPlayerEngine, modifier: Modifier = .empty, onBarHeightChange: ((CGFloat) -> Void)? = nil, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
     let visible = remember(file: file, line: line, column: column) { mutableStateOf(true) }
     let touched = remember(file: file, line: line, column: column &+ 1) { mutableStateOf(0) }
     let scrub = remember(file: file, line: line, column: column &+ 2) { mutableStateOf(Int64(-1)) }
@@ -130,7 +133,8 @@ public func PlayerControls(engine: any VideoPlayerEngine, modifier: Modifier = .
                         modifier: Modifier.empty.focusRequester(main)) { engine.togglePlayPause(); use() }
                 PlayerButton(.forward10, "Forward 10 seconds", size: 36) { engine.skip(byMs: ControlsRules.skipMs); use() }
             }
-            Column(Modifier.empty.align(.bottomCenter).fillMaxWidth().padding(horizontal: 8)) {
+            DisposableEffect(true) { scope in scope.onDispose { onBarHeightChange?(0) } }
+            Column(Modifier.empty.align(.bottomCenter).fillMaxWidth().onSizeChanged { onBarHeightChange?($0.height) }.padding(horizontal: 8)) {
                 PlayerSeekBar(engine: engine, scrub: scrub, use: use)
                 Row(Modifier.empty.fillMaxWidth(), verticalAlignment: .center) {
                     PlayerTime(engine: engine, scrub: scrub)

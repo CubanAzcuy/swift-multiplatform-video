@@ -272,13 +272,15 @@ final class ApplePlayerTests: XCTestCase {
             try t.onNodeWithText("0:00 / 0:16").assertIsDisplayed(); try t.onNodeWithText("A caption").assertIsDisplayed()
             for label in ["Subtitles", "Audio track", "Playback speed 1x", "Position"] { XCTAssertFalse(try t.onAllNodesWithContentDescription(label).fetchSemanticsNodes().isEmpty, label) }
             try self.keepPicture(of: t, "controls")
+            let caption = try t.onNodeWithText("A caption").fetchSemanticsNode().boundsInRoot
+            XCTAssertLessThanOrEqual(caption.maxY, try t.onNodeWithContentDescription("Position").fetchSemanticsNode().boundsInRoot.minY + 0.5, "the text is above the bar")
             try t.onNodeWithContentDescription("Forward 10 seconds").performClick()
             try t.onNodeWithContentDescription("Full screen").performClick(); XCTAssertTrue(p.snapshot.value.isFullScreen)
             try t.onNodeWithContentDescription("Play").performClick()
             XCTAssertEqual(p.calls, ["seek 10000", "play"])
             try t.waitForIdle(); try t.onNodeWithContentDescription("Pause").assertIsDisplayed()
             self.wait("they hide while it plays", Double(ControlsRules.hideAfterMs) / 1000 + 5) { try? t.waitForIdle(); return (try? t.onAllNodesWithContentDescription("Pause").fetchSemanticsNodes().isEmpty) ?? false }
-            try t.onNodeWithText("A caption").assertIsDisplayed()
+            XCTAssertEqual(try t.onNodeWithText("A caption").fetchSemanticsNode().boundsInRoot.maxY, 240 - 28, accuracy: 3, "and back down without it")
             try t.onRoot().performTouchInput { $0.click(CGPoint(x: 30, y: 30)) }; try t.waitForIdle()
             try t.onNodeWithContentDescription("Pause").assertIsDisplayed()
         }
