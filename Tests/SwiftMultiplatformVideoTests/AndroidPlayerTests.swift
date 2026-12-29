@@ -33,7 +33,8 @@ final class AndroidPlayerTests: XCTestCase {
         e.open(MediaSource(media("clip.mp4"), title: "Clip"))
         try await wait(e, "plays") { $0.state == .playing && $0.positionMs > 200 }
         XCTAssertGreaterThan(e.snapshot.value.durationMs, 10_000)
-        XCTAssertGreaterThan(e.snapshot.value.videoWidth, 0)
+        // The decoder tells it with its first picture.
+        try await wait(e, "says how wide the picture is", 5) { $0.videoWidth > 0 && $0.videoHeight > 0 }
         e.pause()
         try await wait(e, "pauses") { $0.state == .paused }
         e.setVolume(3); XCTAssertEqual(e.snapshot.value.volume, 1)
