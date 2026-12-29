@@ -39,10 +39,10 @@ private func playerKey(_ k: Key) -> PlayerKey {
     }
 }
 
-/// What the buttons show: Material's icons on Android and Linux, SF Symbols on Apple's systems.
 /// Below this height the middle buttons, a line of subtitles and the bar don't fit with the buttons in the middle.
 private let smallPlayerHeight: CGFloat = 300
 
+/// What the buttons show: Material's icons on Android and Linux, SF Symbols on Apple's systems.
 enum PlayerSymbol { case play, pause, back10, forward10, fullscreen, fullscreenExit, subtitles, audio, pip }
 
 /// The picture, its subtitles and (with `controls`) the controls, on black.
