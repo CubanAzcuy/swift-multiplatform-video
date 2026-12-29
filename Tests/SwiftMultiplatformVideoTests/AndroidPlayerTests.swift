@@ -33,8 +33,6 @@ final class AndroidPlayerTests: XCTestCase {
         e.open(MediaSource(media("clip.mp4"), title: "Clip"))
         try await wait(e, "plays") { $0.state == .playing && $0.positionMs > 200 }
         XCTAssertGreaterThan(e.snapshot.value.durationMs, 10_000)
-        // The decoder tells it with its first picture.
-        try await wait(e, "says how wide the picture is", 5) { $0.videoWidth > 0 && $0.videoHeight > 0 }
         e.pause()
         try await wait(e, "pauses") { $0.state == .paused }
         e.setVolume(3); XCTAssertEqual(e.snapshot.value.volume, 1)
@@ -48,6 +46,21 @@ final class AndroidPlayerTests: XCTestCase {
         try await wait(e, "starts over") { $0.state == .playing && $0.positionMs < 5_000 }
         e.seek(toMs: -700)
         XCTAssertEqual(e.snapshot.value.positionMs, 0)
+    }
+
+    /// ExoPlayer decodes pictures only for a surface, so the size comes when a page shows the video.
+    func testAPageThatShowsItGetsThePicturesSize() async throws {
+        try await runSuspendingComposeUiTest { t in
+            var engine: (any VideoPlayerEngine)?
+            try t.setContent {
+                let e = rememberVideoPlayer(options: PlayerOptions())
+                engine = e
+                VideoSurface(engine: e, modifier: Modifier.size(320, 180))
+            }
+            let e = try XCTUnwrap(engine as? ExoPlayerEngine)
+            e.open(MediaSource(media("clip.mp4")))
+            try await self.wait(e, "says how large the picture is") { $0.videoWidth > 0 && $0.videoHeight > 0 }
+        }
     }
 
     func testStartsWhereAskedAndRefusesMpv() async throws {
