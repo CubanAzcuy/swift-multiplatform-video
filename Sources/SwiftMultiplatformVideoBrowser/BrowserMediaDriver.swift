@@ -175,4 +175,58 @@ public func rememberVideoPlayer(options: PlayerOptions = PlayerOptions(), file: 
     DisposableEffect(ObjectIdentifier(engine), file: file, line: line, column: column &+ 1) { return { engine.release() } }
     return engine
 }
+
+/// The browser, screen and speakers the page runs on, asked directly.
+public struct BrowserMediaAbilities: WebMediaAbilities {
+    public init() {}
+
+    public func playsType(_ type: String) -> Bool {
+        // An iPhone has only the managed kind.
+        guard let source = JSObject.global.MediaSource.object ?? JSObject.global.ManagedMediaSource.object,
+              source.isTypeSupported.function != nil else { return false }
+        return source.isTypeSupported!(type).boolean == true
+    }
+
+    public func playsSmoothly(_ question: WebVideoQuestion) async -> Bool {
+        guard let capabilities = JSObject.global.navigator.mediaCapabilities.object,
+              capabilities.decodingInfo.function != nil else { return true }
+        let video = JSObject.global.Object.function!.new()
+        video.contentType = question.type.jsValue
+        video.width = question.width.jsValue
+        video.height = question.height.jsValue
+        video.bitrate = question.bitrate.jsValue
+        video.framerate = 30
+        if let transfer = question.transfer {
+            video.transferFunction = transfer.jsValue
+            video.colorGamut = "rec2020"
+        }
+        let asked = JSObject.global.Object.function!.new()
+        asked.type = "media-source"
+        asked.video = video.jsValue
+        guard let promise = capabilities.decodingInfo!(asked).object.flatMap(JSPromise.init) else { return true }
+        return await withCheckedContinuation { continuation in
+            _ = promise.then(success: { info in
+                continuation.resume(returning: info.object?.supported.boolean == true && info.object?.smooth.boolean == true)
+                return .undefined
+            }, failure: { _ in
+                // A question it doesn't understand says nothing against the video.
+                continuation.resume(returning: true)
+                return .undefined
+            })
+        }
+    }
+
+    public var screenShowsHdr: Bool {
+        guard JSObject.global.matchMedia.function != nil else { return false }
+        return JSObject.global.matchMedia!("(dynamic-range: high)").object?.matches.boolean == true
+    }
+
+    public var audioChannels: Int {
+        // Never started: it is only asked what the output has.
+        guard let audio = JSObject.global.AudioContext.function?.new() else { return 2 }
+        let channels = audio.destination.maxChannelCount.number.map { Int($0) } ?? 2
+        _ = audio.close!()
+        return channels
+    }
+}
 #endif

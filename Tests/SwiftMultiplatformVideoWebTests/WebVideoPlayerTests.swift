@@ -181,3 +181,37 @@ final class WebVideoPlayerTests: XCTestCase {
         XCTAssertEqual(driver.calls.last, "release")
     }
 }
+
+/// A browser that plays the types with these codecs, smoothly unless named.
+private struct MadeUpAbilities: WebMediaAbilities {
+    var codecs: [String] = []
+    var stutters: [String] = []
+    var screenShowsHdr = false
+    var audioChannels = 2
+    func playsType(_ type: String) -> Bool { codecs.contains { type.contains($0) } }
+    func playsSmoothly(_ question: WebVideoQuestion) async -> Bool { !stutters.contains { question.type.contains($0) } }
+}
+
+final class WebVideoSupportTests: XCTestCase {
+    func testABrowserThatSaysNothingGetsH264AndAac() async {
+        let support = await WebVideoSupport.asking(MadeUpAbilities(screenShowsHdr: true))
+        XCTAssertEqual(support, WebVideoSupport(video: ["h264": 8], audio: ["aac"]))
+    }
+
+    func testWhatABrowserIsGivenFollowsFromWhatItAnswers() async {
+        let codecs = ["avc1.64", "avc1.6e", "hvc1.1.", "hvc1.2.", "av01", "vp09", "mp4a.40", "ec-3", "flac"]
+        let all = await WebVideoSupport.asking(MadeUpAbilities(codecs: codecs, screenShowsHdr: true, audioChannels: 8))
+        XCTAssertEqual(all, WebVideoSupport(video: ["h264": 10, "hevc": 10, "av1": 10, "vp9": 10], audio: ["aac", "eac3", "flac"],
+                                            audioChannels: 6, hdr10: true, hlg: true))
+        // It can decode AV1 but not without dropping pictures, and 10-bit H.264 not at all.
+        let some = await WebVideoSupport.asking(MadeUpAbilities(codecs: ["avc1.64", "hvc1.1.", "av01"], stutters: ["av01"],
+                                                                screenShowsHdr: true))
+        XCTAssertEqual(some, WebVideoSupport(video: ["h264": 8, "hevc": 8], audio: ["aac"]))
+    }
+
+    func testHdrNeedsTheScreenToo() async {
+        let support = await WebVideoSupport.asking(MadeUpAbilities(codecs: ["hvc1.1.", "hvc1.2."]))
+        XCTAssertEqual(support.video["hevc"], 10)
+        XCTAssertFalse(support.hdr10 || support.hlg)
+    }
+}

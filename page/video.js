@@ -134,6 +134,8 @@ class Player {
     this.failed = false;
     this.recovered = false;
     this.timer = 0;
+    this.deadline = 0;
+    this.unstuck = false;
     this.host = null;
     this.observer = null;
     this.texts = new AbortController();
@@ -164,7 +166,16 @@ class Player {
   report() {
     const v = this.video;
     if (!this.source || this.failed) return;
-    if (v.readyState >= 2) this.started = true;
+    if (v.readyState >= 2 && !this.started) {
+      this.started = true;
+      clearTimeout(this.deadline);
+      // Sound without the picture the stream has: this browser couldn't decode it after all.
+      if (!v.videoWidth && this.hls?.levels?.[0]?.videoCodec) return this.fail("ERROR_CODE_DECODING_FAILED");
+    }
+    if (this.started && !this.unstuck) {
+      this.unstuck = true;
+      this.unstick(v.currentTime);
+    }
     const position = !this.started && v.currentTime === 0 ? this.start : v.currentTime;
     const length = Number.isFinite(v.duration) ? v.duration : 0;
     let buffered = 0;
@@ -182,6 +193,15 @@ class Player {
     }
   }
 
+  // A resume can land on the very first instant that is loaded, where some browsers sit until hls.js notices seconds later.
+  unstick(at) {
+    const v = this.video, source = this.source;
+    if (!(at > 0)) return;
+    setTimeout(() => {
+      if (this.source === source && !this.failed && !v.paused && !v.seeking && v.currentTime === at) v.currentTime = at + 0.1;
+    }, 400);
+  }
+
   fail(code) {
     if (this.failed) return;
     this.failed = true;
@@ -192,6 +212,7 @@ class Player {
   }
 
   stop() {
+    clearTimeout(this.deadline);
     this.hls?.destroy();
     this.hls = null;
     this.video.pause();
@@ -210,6 +231,9 @@ class Player {
     this.source = makeSource(url, names, values);
     this.start = startMs / 1000;
     this.started = false;
+    this.unstuck = false;
+    // No picture at all after this long: the server or the browser can't do it this way.
+    this.deadline = setTimeout(() => this.started || this.fail("ERROR_CODE_TIMEOUT"), 60000);
     this.failed = false;
     this.recovered = false;
     this.wanted = true;
