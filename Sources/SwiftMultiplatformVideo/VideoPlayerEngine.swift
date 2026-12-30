@@ -115,11 +115,17 @@ public struct PlaybackSnapshot: Equatable, Sendable {
     public var needsTap = false
     /// A web page only: the stream comes slower than it plays, and it has had to stop for it.
     public var tooSlow = false
+    /// A web page only: what a mouse is doing over it.
+    public var pointer = PointerUse.none
     public init() {}
     /// True while it plays or waits for data to go on playing: what a play/pause button shows.
     public var isPlayingOrBuffering: Bool { state == .playing || state == .buffering }
     public func tracks(_ kind: TrackKind) -> [MediaTrack] { tracks.filter { $0.kind == kind } }
 }
+
+/// A mouse over a web page's player: `moving` shows the controls and keeps them; `still` (it rested a few seconds, away from them,
+/// while playing) hides them; `none`: no mouse, or a key was used since.
+public enum PointerUse: String, Sendable { case none, moving, still }
 
 public enum VideoContentMode: Int, Sendable { case fit, fill, stretch }
 

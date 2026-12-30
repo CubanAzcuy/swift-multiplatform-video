@@ -180,6 +180,43 @@ export function tooSlow(samples, stalls, ahead) {
   return samples.length >= 3 && speedOf(samples) < 0.97 && stalls > 0 && ahead < 10;
 }
 
+// A mouse moving over the player: "moving" until it has rested `STILL_AFTER` ms (not over a control, not while paused),
+// then "still"; "none" once a key is used, which leaves hiding the controls to the app's own timer.
+export const STILL_AFTER = 3000;
+export class Resting {
+  constructor() {
+    this.state = "none";
+    this.at = 0;
+    this.over = false;
+  }
+
+  // Each of these answers the new state, or null when it is the same.
+  moved(now, overControl) {
+    this.at = now;
+    this.over = overControl;
+    return this.to("moving");
+  }
+
+  key() {
+    return this.to("none");
+  }
+
+  step(now, paused) {
+    if (this.state !== "moving") return null;
+    if (paused) this.at = now;
+    return this.over || now - this.at < STILL_AFTER ? null : this.to("still");
+  }
+
+  to(state) {
+    if (state === this.state) return null;
+    this.state = state;
+    return state;
+  }
+}
+
+// What a resting pointer must not hide: the player's buttons, sliders and timeline.
+const CONTROLS = "button,input,[role=button],[role=slider],[aria-label=Timeline],[data-testid=volume]";
+
 class Player {
   constructor(emit) {
     this.emit = emit;
@@ -226,6 +263,34 @@ class Player {
     };
     document.addEventListener("fullscreenchange", this.onFullScreen);
     document.addEventListener("webkitfullscreenchange", this.onFullScreen);
+    this.resting = new Resting();
+    this.restingTimer = setInterval(() => this.pointer(this.resting.step(performance.now(), this.video.paused)), 250);
+    this.onPointer = (event) => {
+      if (event.pointerType !== "mouse") return;
+      const under = document.elementFromPoint?.(event.clientX, event.clientY);
+      this.pointer(this.resting.moved(performance.now(), !!under?.closest(CONTROLS)));
+    };
+    this.onKey = () => this.pointer(this.resting.key());
+    window.addEventListener("pointermove", this.onPointer, true);
+    window.addEventListener("keydown", this.onKey, true);
+  }
+
+  // A resting pointer is not shown over the picture either.
+  pointer(state) {
+    if (!state) return;
+    this.hidePointer(state === "still");
+    this.emit("pointer", state);
+  }
+
+  // By a sheet made in script: the page's policy allows no style written into it.
+  hidePointer(hidden) {
+    if (!this.noPointer && hidden) {
+      this.noPointer = new CSSStyleSheet();
+      this.noPointer.replaceSync("*, *::before, *::after { cursor: none !important }");
+    }
+    if (!this.noPointer) return;
+    const others = document.adoptedStyleSheets.filter((sheet) => sheet !== this.noPointer);
+    document.adoptedStyleSheets = hidden ? [...others, this.noPointer] : others;
   }
 
   report() {
@@ -366,6 +431,8 @@ class Player {
     this.samples = [];
     this.saidSlow = false;
     this.watch = new Watch();
+    this.resting = new Resting();
+    this.hidePointer(false);
     this.watching = setInterval(() => this.tick(), 500);
     // What the server says it does with the picture, from its own address for the stream.
     const reasons = /[?&]transcodereasons=([^&]*)/i.exec(url)?.[1] ?? "";
@@ -593,6 +660,10 @@ class Player {
     this.timer = 0;
     this.texts.abort();
     this.stop();
+    clearInterval(this.restingTimer);
+    this.hidePointer(false);
+    window.removeEventListener("pointermove", this.onPointer, true);
+    window.removeEventListener("keydown", this.onKey, true);
     this.observer?.disconnect();
     for (const type of EVENTS) this.video.removeEventListener(type, this.onVideo);
     this.video.removeEventListener("error", this.onError);

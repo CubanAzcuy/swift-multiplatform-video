@@ -1,5 +1,5 @@
 // What the player decides without a page: deno test Tests/Web/watch.ts
-import { enoughToGoOn, loadedAhead, speedOf, tooSlow, Watch } from "../../page/video.js";
+import { enoughToGoOn, loadedAhead, speedOf, Resting, tooSlow, Watch } from "../../page/video.js";
 
 function equal(got: unknown, expected: unknown, what = "") {
   if (JSON.stringify(got) !== JSON.stringify(expected)) throw new Error(`${what}: ${JSON.stringify(got)} instead of ${JSON.stringify(expected)}`);
@@ -55,4 +55,24 @@ Deno.test("too slow is below real time, with stalls and little loaded", () => {
   equal(tooSlow(half, 1, 60), false, "enough is loaded");
   equal(tooSlow(half.slice(1), 1, 2), false, "too few to tell");
   equal(tooSlow([[4, 2000], [4, 2000], [4, 2000]], 3, 2), false);
+});
+
+Deno.test("a moving mouse says so once, and rests after three still seconds", () => {
+  const r = new Resting();
+  if (r.moved(0, false) !== "moving" || r.moved(100, false) !== null || r.moved(2000, false) !== null) throw new Error("moving, once");
+  if (r.step(4900, false) !== null) throw new Error("not yet");
+  if (r.step(5000, false) !== "still" || r.step(6000, false) !== null) throw new Error("still, once");
+  if (r.moved(7000, false) !== "moving") throw new Error("again");
+});
+
+Deno.test("a mouse over a control, or a paused film, is never still; a key lets go", () => {
+  const r = new Resting();
+  r.moved(0, true);
+  if (r.step(60000, false) !== null) throw new Error("over a control");
+  r.moved(60000, false);
+  if (r.step(90000, true) !== null || r.step(92999, false) !== null) throw new Error("paused, then three seconds more");
+  if (r.step(93000, false) !== "still") throw new Error("still");
+  r.moved(100000, false);
+  if (r.key() !== "none" || r.step(110000, false) !== null) throw new Error("a key");
+  if (r.moved(120000, false) !== "moving") throw new Error("shows again after a key");
 });

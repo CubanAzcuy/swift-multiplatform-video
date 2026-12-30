@@ -109,6 +109,7 @@ public final class BrowserMediaDriver: WebMediaDriver {
             return text(0) == "audioTracks" ? .audioTracks(tracks) : .subtitleTracks(tracks)
         case "cues": return .cues(strings(1))
         case "fullScreen": return .fullScreen(flag(1))
+        case "pointer": return PointerUse(rawValue: text(1)).map { .pointer($0) }
         case "command":
             let ms = Int64(number(2))
             switch text(1) {
