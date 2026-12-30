@@ -49,6 +49,8 @@ public final class WebVideoPlayer: VideoPlayerEngine {
         next.isMuted = kept.isMuted
         next.volume = kept.volume
         next.isFullScreen = kept.isFullScreen
+        // Still muted for want of a click: the button for the sound stays.
+        next.needsTap = kept.needsTap && kept.isMuted
         snapshot.value = next
         let path = source.url.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false).first.map { String($0) } ?? ""
         let isHls = source.mimeType.lowercased().hasSuffix("mpegurl") || path.lowercased().hasSuffix(".m3u8")
@@ -63,7 +65,8 @@ public final class WebVideoPlayer: VideoPlayerEngine {
     public func play() {
         guard !released else { return }
         wantsPlay = true
-        snapshot.value.needsTap = false
+        // Muted for want of a click, it still wants one for the sound.
+        if !snapshot.value.isMuted { snapshot.value.needsTap = false }
         driver.play()
     }
 
@@ -90,6 +93,7 @@ public final class WebVideoPlayer: VideoPlayerEngine {
     public func setMuted(_ muted: Bool) {
         guard !released else { return }
         snapshot.value.isMuted = muted
+        if !muted { snapshot.value.needsTap = false }
         driver.setMuted(muted)
     }
 
@@ -197,11 +201,16 @@ public final class WebVideoPlayer: VideoPlayerEngine {
             else if next.needsTap && now.paused { next.state = .paused }
             else if !now.ready || (now.waiting && !now.paused) { next.state = .buffering }
             else if now.paused { next.state = .paused }
-            else { next.state = .playing; next.needsTap = false }
+            else { next.state = .playing; if !next.isMuted { next.needsTap = false } }
         case .blocked:
             wantsPlay = false
             next.needsTap = true
             next.state = .paused
+        case .soundRefused:
+            next.isMuted = true
+            next.needsTap = true
+        case .slow:
+            next.tooSlow = true
         case .failed(let code):
             next.state = .failed(code)
         case .audioTracks(let tracks):

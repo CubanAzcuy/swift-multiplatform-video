@@ -87,6 +87,30 @@ final class WebVideoPlayerTests: XCTestCase {
         XCTAssertEqual(driver.calls.last, "play")
     }
 
+    func testMutedForWantOfAClickItPlaysAndSaysSo() {
+        let (player, driver) = made()
+        player.open(source())
+        driver.onEvent?(.soundRefused)
+        driver.at(5000)
+        XCTAssertEqual(player.snapshot.value.state, .playing)
+        XCTAssertTrue(player.snapshot.value.needsTap && player.snapshot.value.isMuted)
+        // The app asking it to play is not the click; the next source keeps the sign.
+        player.play()
+        player.open(source())
+        XCTAssertTrue(player.snapshot.value.needsTap)
+        player.setMuted(false)
+        XCTAssertFalse(player.snapshot.value.needsTap || player.snapshot.value.isMuted)
+    }
+
+    func testAStreamThatComesTooSlowlyIsSaidToBeSo() {
+        let (player, driver) = made()
+        player.open(source())
+        driver.onEvent?(.slow)
+        XCTAssertTrue(player.snapshot.value.tooSlow)
+        player.open(source())
+        XCTAssertFalse(player.snapshot.value.tooSlow)
+    }
+
     func testAnErrorStaysUntilTheNextSource() {
         let (player, driver) = made()
         player.open(source())

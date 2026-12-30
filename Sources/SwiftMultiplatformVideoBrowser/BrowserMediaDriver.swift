@@ -98,6 +98,8 @@ public final class BrowserMediaDriver: WebMediaDriver {
             state.height = Int(number(9))
             return .state(state)
         case "blocked": return .blocked
+        case "soundRefused": return .soundRefused
+        case "slow": return .slow
         case "failed": return .failed(text(1))
         case "audioTracks", "subtitleTracks":
             let languages = strings(2), selected = Int(number(3))

@@ -49,6 +49,10 @@ public enum WebMediaEvent: Equatable, Sendable {
     case state(WebMediaState)
     /// The browser wants a click or a key press before it plays with sound.
     case blocked
+    /// It may only play muted until a click: the driver has muted it and plays.
+    case soundRefused
+    /// The stream comes slower than it plays, and playing has stopped for it.
+    case slow
     /// An error code, such as "ERROR_CODE_IO_BAD_HTTP_STATUS". Never an address: it may name the server or carry a login.
     case failed(String)
     case audioTracks([WebMediaTrack])
