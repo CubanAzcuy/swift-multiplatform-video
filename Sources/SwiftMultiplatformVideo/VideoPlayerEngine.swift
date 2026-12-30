@@ -113,12 +113,29 @@ public struct PlaybackSnapshot: Equatable, Sendable {
     /// A web page only: the browser wants a click or a key press. Paused: before it plays at all. Playing: before it may sound
     /// (it was started muted).
     public var needsTap = false
-    /// A web page only: the stream comes slower than it plays, and it has had to stop for it.
-    public var tooSlow = false
+    /// A web page only: what has gone wrong with how the stream plays, said once for each source.
+    public var trouble: PlaybackTrouble?
+    /// A web page only, about once a second.
+    public var stats: PlaybackStats?
     public init() {}
     /// True while it plays or waits for data to go on playing: what a play/pause button shows.
     public var isPlayingOrBuffering: Bool { state == .playing || state == .buffering }
     public func tracks(_ kind: TrackKind) -> [MediaTrack] { tracks.filter { $0.kind == kind } }
+}
+
+/// It stalls or runs low for want of the network or of the server, or the computer drops frames.
+public enum PlaybackTrouble: String, Sendable { case network, server, frames }
+
+/// What a stream is doing: no address, nothing that names it.
+public struct PlaybackStats: Equatable, Sendable {
+    public var width = 0, height = 0
+    /// Bits a second; 0 while unknown.
+    public var bitrate = 0
+    /// How fast it arrives against how fast it plays; 0 while unknown.
+    public var speed = 0.0
+    public var frames = 0, droppedFrames = 0
+    public var loadedSeconds = 0.0
+    public init() {}
 }
 
 public enum VideoContentMode: Int, Sendable { case fit, fill, stretch }

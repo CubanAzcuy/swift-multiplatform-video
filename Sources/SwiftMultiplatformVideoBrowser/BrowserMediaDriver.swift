@@ -9,7 +9,7 @@ private final class PlayerScript {
     nonisolated(unsafe) static let shared = PlayerScript()
     private var waiting: [(JSObject?) -> Void] = []
     private var loading = false
-    private var closures: [JSClosure] = []
+    fileprivate var closures: [JSClosure] = []
 
     func module(_ use: @escaping (JSObject?) -> Void) {
         if let module = JSObject.global.smwVideo.object { return use(module) }
@@ -47,6 +47,24 @@ public final class BrowserMediaDriver: WebMediaDriver {
     private var lastText = 0
     private var released = false
     private var loading = false
+
+    /// Whether this browser decodes such a film smoothly and power efficiently (see `decodesWell` in video.js). True when
+    /// the player's script can't be had: then nothing is known against it.
+    @MainActor
+    public static func decodesWell(codec: String, tenBit: Bool, width: Int, height: Int, bitrate: Int) async -> Bool {
+        await withCheckedContinuation { answer in
+            PlayerScript.shared.module { module in
+                guard let ask = module?.decodes.function else { return answer.resume(returning: true) }
+                let done = JSClosure { arguments in
+                    answer.resume(returning: arguments.first?.boolean != false)
+                    return .undefined
+                }
+                // Kept: the answer comes later. One for each film started.
+                PlayerScript.shared.closures.append(done)
+                _ = ask(codec, tenBit, width, height, Double(bitrate), done)
+            }
+        }
+    }
 
     public init() {}
 
@@ -99,7 +117,17 @@ public final class BrowserMediaDriver: WebMediaDriver {
             return .state(state)
         case "blocked": return .blocked
         case "soundRefused": return .soundRefused
-        case "slow": return .slow
+        case "trouble": return PlaybackTrouble(rawValue: text(1)).map { .trouble($0) }
+        case "stats":
+            var stats = PlaybackStats()
+            stats.width = Int(number(1))
+            stats.height = Int(number(2))
+            stats.bitrate = Int(number(3))
+            stats.speed = number(4)
+            stats.frames = Int(number(5))
+            stats.droppedFrames = Int(number(6))
+            stats.loadedSeconds = number(7)
+            return .stats(stats)
         case "failed": return .failed(text(1))
         case "audioTracks", "subtitleTracks":
             let languages = strings(2), selected = Int(number(3))

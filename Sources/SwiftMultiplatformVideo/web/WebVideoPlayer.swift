@@ -209,8 +209,10 @@ public final class WebVideoPlayer: VideoPlayerEngine {
         case .soundRefused:
             next.isMuted = true
             next.needsTap = true
-        case .slow:
-            next.tooSlow = true
+        case .trouble(let trouble):
+            next.trouble = trouble
+        case .stats(let stats):
+            next.stats = stats
         case .failed(let code):
             next.state = .failed(code)
         case .audioTracks(let tracks):

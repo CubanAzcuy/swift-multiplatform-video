@@ -102,13 +102,18 @@ final class WebVideoPlayerTests: XCTestCase {
         XCTAssertFalse(player.snapshot.value.needsTap || player.snapshot.value.isMuted)
     }
 
-    func testAStreamThatComesTooSlowlyIsSaidToBeSo() {
+    func testTroubleAndWhatTheStreamDoesArePassedOnUntilTheNextSource() {
         let (player, driver) = made()
         player.open(source())
-        driver.onEvent?(.slow)
-        XCTAssertTrue(player.snapshot.value.tooSlow)
+        driver.onEvent?(.trouble(.server))
+        var stats = PlaybackStats()
+        stats.speed = 1.4
+        driver.onEvent?(.stats(stats))
+        XCTAssertEqual(player.snapshot.value.trouble, .server)
+        XCTAssertEqual(player.snapshot.value.stats?.speed, 1.4)
         player.open(source())
-        XCTAssertFalse(player.snapshot.value.tooSlow)
+        XCTAssertNil(player.snapshot.value.trouble)
+        XCTAssertNil(player.snapshot.value.stats)
     }
 
     func testAnErrorStaysUntilTheNextSource() {
