@@ -129,45 +129,10 @@ export function loadedAhead(ranges, position) {
   return 0;
 }
 
-const STAND_AFTER = 4000;
-
-// Notices a video that stands although nothing should stop it: playing, not seeking, on a shown page, data loaded ahead, and
-// the position where it was for some seconds. First it asks for a nudge, then gives up.
-export class Watch {
-  constructor() {
-    this.at = null;
-    this.since = 0;
-    this.nudgedAt = null;
-    this.gaveUp = false;
-  }
-
-  step(state, now) {
-    if (state.paused || state.seeking || state.hidden || state.held || !(state.ahead >= 2)) {
-      this.at = null;
-      return "none";
-    }
-    if (this.nudgedAt !== null && state.position - this.nudgedAt > 5) this.nudgedAt = null;
-    if (this.at === null || Math.abs(state.position - this.at) > 0.05) {
-      this.at = state.position;
-      this.since = now;
-      return "none";
-    }
-    if (now - this.since < STAND_AFTER || this.gaveUp) return "none";
-    this.since = now;
-    if (this.nudgedAt === null) {
-      this.nudgedAt = state.position;
-      return "nudge";
-    }
-    this.gaveUp = true;
-    return "give up";
-  }
-}
-
-// After running dry, it goes on only with this many seconds loaded (or the rest of the film), not frame by frame.
-export const ENOUGH_AFTER_A_STALL = 6;
-
-export function enoughToGoOn(ahead, position, duration, waited) {
-  return ahead >= ENOUGH_AFTER_A_STALL || (duration > 0 && position + ahead >= duration - 0.5) || (waited > 20000 && ahead > 0.5);
+// WebKit can sit still at a start with the data loaded (seen with HEVC and H.264 alike, mostly resumed mid-film): a start,
+// and only a start, is looked at again and nudged if it has not moved from `at`.
+export function standsAtStart(state, at) {
+  return !state.paused && !state.seeking && !state.hidden && state.position === at && state.ahead >= 2;
 }
 
 // How fast the server delivers, as a multiple of playing speed, over the last segments: [seconds of video, ms to get it].
@@ -176,31 +141,18 @@ export function speedOf(samples) {
   return took > 0 ? (length * 1000) / took : 0;
 }
 
-// How much to hold for a stream of `bitrate` bits a second, so it stays under what the browser keeps for video (Chrome:
-// about 150 MB). hls.js takes `maxBufferLength` as a floor whatever its size, so a big film needs it small.
-export function bufferFor(bitrate) {
-  const clamp = (value, low, high) => Math.max(low, Math.min(high, value));
-  if (!(bitrate > 0)) return { maxBufferLength: 30, maxMaxBufferLength: 60, maxBufferSize: 90e6, backBufferLength: 10 };
-  const ahead = clamp(Math.floor((90e6 * 8) / bitrate), 8, 180);
-  return { maxBufferLength: Math.min(30, ahead), maxMaxBufferLength: ahead, maxBufferSize: 90e6,
-    backBufferLength: clamp(Math.floor((20e6 * 8) / bitrate), 2, 20) };
+// How far ahead hls.js reads, as jellyfin-web sets it (`setSrcWithHlsJs`): 30 seconds, but 6 in Chrome, Edge and Firefox
+// when 25 Mbps or more is asked for, which they cannot hold in bigger pieces (hls.js issue 876). What is asked for is read
+// from the server's address for the stream.
+export function bufferSeconds(url, userAgent) {
+  const bits = (name) => Number(new RegExp(`[?&]${name}=(\\d+)`, "i").exec(url)?.[1] ?? 0);
+  const small = /(Chrome|Edg|Firefox)\//.test(userAgent) && !/OPR\//.test(userAgent);
+  return small && bits("VideoBitrate") + bits("AudioBitrate") >= 25e6 ? 6 : 30;
 }
 
-// The share of frames dropped over the last five seconds, from `[time, frames, dropped]` seen along the way.
-export function droppedShare(seen, now, total, dropped) {
-  seen.push([now, total, dropped]);
-  while (seen.length > 1 && now - seen[1][0] >= 5000) seen.shift();
-  const [then, frames, lost] = seen[0];
-  return now - then >= 4500 && total - frames >= 60 ? (dropped - lost) / (total - frames) : 0;
-}
-
-// What is wrong with how it plays, or null: a stall, frames dropped, or a buffer running down while the stream comes barely
-// faster than it plays.
-export function troubleOf({ stalls, dropped, ahead, before, target, speed, playedFor, left }) {
-  if (dropped > 0.05) return "frames";
-  if (stalls > 0) return "stall";
-  const low = Math.min(10, target * 0.6);
-  return playedFor >= 5000 && speed > 0 && speed < 1.2 && ahead < low && ahead < before && left > ahead + 1 ? "draining" : null;
+// Stalls enough to ask for less: three within a minute, and no sooner than a minute after the last asking.
+export function repeatedStalls(stalls, now, lastAsked) {
+  return stalls.filter((at) => now - at < 60000).length >= 3 && now - lastAsked >= 60000;
 }
 
 // Who is to blame for segments coming slowly: the server, when most of the time goes by before the first byte; else the network.
@@ -208,27 +160,6 @@ export function troubleOf({ stalls, dropped, ahead, before, target, speed, playe
 export function blame(samples) {
   const took = samples.reduce((sum, s) => sum + s[1], 0), waited = samples.reduce((sum, s) => sum + s[2], 0);
   return waited > took - waited ? "server" : "network";
-}
-
-// How a browser is asked whether it decodes a film well.
-export function contentType(codec, tenBit) {
-  const name = { h264: tenBit ? "avc1.6e0033" : "avc1.640033", hevc: tenBit ? "hvc1.2.4.L153.B0" : "hvc1.1.6.L153.B0",
-    vp9: tenBit ? "vp09.02.50.10" : "vp09.00.50.08", av1: tenBit ? "av01.0.13M.10" : "av01.0.13M.08" }[codec];
-  return name ? `video/mp4; codecs="${name}"` : null;
-}
-
-// Smooth and without draining the battery, both. A codec it can't be asked about is the server's business (true); without the
-// asking, nothing bigger than 1080p is trusted.
-export async function decodesWell(codec, tenBit, width, height, bitrate) {
-  const type = contentType(codec, tenBit);
-  if (!type) return true;
-  try {
-    const answer = await navigator.mediaCapabilities.decodingInfo({ type: "media-source",
-      video: { contentType: type, width: width || 1920, height: height || 1080, bitrate: bitrate || 10e6, framerate: 30 } });
-    return !!(answer.supported && answer.smooth && answer.powerEfficient);
-  } catch {
-    return height <= 1080;
-  }
 }
 
 class Player {
@@ -241,9 +172,9 @@ class Player {
     this.wanted = false;
     this.failed = false;
     this.recovered = false;
-    this.timer = 0;
-    this.deadline = 0;
     this.unstuck = false;
+    // When less was last asked for: it lasts beyond the stream it was asked about.
+    this.askedForLess = -Infinity;
     this.speed = 1;
     this.watching = 0;
     this.host = null;
@@ -300,16 +231,15 @@ class Player {
     if (!this.source || this.failed) return;
     if (v.readyState >= 2 && !this.started) {
       this.started = true;
-      clearTimeout(this.deadline);
-      // Sound without the picture the stream has: this browser couldn't decode it after all.
-      if (!v.videoWidth && this.hls?.levels?.[0]?.videoCodec) return this.fail("ERROR_CODE_DECODING_FAILED");
+      // Sound without the picture the film has: this browser couldn't decode it after all.
+      if (!v.videoWidth && (!this.hls || this.hls.levels?.[0]?.videoCodec)) return this.fail("ERROR_CODE_DECODING_FAILED");
     }
     if (this.started && !this.unstuck) {
       this.unstuck = true;
-      this.unstick(v.currentTime);
+      this.unstick();
     }
-    // Waiting: not begun, seeking, held or run dry. Not while a click is wanted.
-    this.spin(this.wanted && !v.ended && (!this.started || v.seeking || this.held > 0 || (v.readyState < 3 && !v.paused)));
+    // Waiting: not begun, seeking or run dry. Not while a click is wanted.
+    this.spin(this.wanted && !v.ended && (!this.started || v.seeking || (v.readyState < 3 && !v.paused)));
     const position = !this.started && v.currentTime === 0 ? this.start : v.currentTime;
     const length = Number.isFinite(v.duration) ? v.duration : 0;
     let buffered = 0;
@@ -317,23 +247,26 @@ class Player {
       if (v.buffered.start(i) <= v.currentTime + 0.5) buffered = Math.max(buffered, v.buffered.end(i));
     }
     this.emit("state", Math.round(position * 1000), Math.round(length * 1000), Math.round(buffered * 1000), v.paused,
-      this.started, v.readyState < 3 || this.held > 0, v.ended, v.videoWidth, v.videoHeight);
-    // Subtitles change between `timeupdate`s, which come four times a second.
-    const running = !v.paused && !v.ended;
-    if (running && !this.timer) this.timer = setInterval(this.onVideo, 250);
-    if (!running && this.timer) {
-      clearInterval(this.timer);
-      this.timer = 0;
-    }
+      this.started, v.readyState < 3, v.ended, v.videoWidth, v.videoHeight);
   }
 
-  // A resume can land on the very first instant that is loaded, where some browsers sit until hls.js notices seconds later.
-  unstick(at) {
-    const v = this.video, source = this.source;
-    if (!(at > 0)) return;
-    setTimeout(() => {
-      if (this.source === source && !this.failed && !v.paused && !v.seeking && v.currentTime === at) v.currentTime = at + 0.1;
-    }, 400);
+  unstick() {
+    if (!/Apple/.test(navigator.vendor)) return;
+    const source = this.source, video = this.video;
+    const look = (after, then) => {
+      const at = video.currentTime;
+      setTimeout(() => {
+        if (this.source !== source || this.failed) return;
+        const state = { position: video.currentTime, paused: video.paused, seeking: video.seeking, hidden: document.hidden,
+          ahead: this.ahead() };
+        if (standsAtStart(state, at)) {
+          this.say("stood at the start, nudged");
+          video.currentTime = at + 0.1;
+        }
+        then?.();
+      }, after);
+    };
+    look(400, () => look(4000));
   }
 
   ahead() {
@@ -342,71 +275,26 @@ class Player {
     return loadedAhead(ranges, v.currentTime);
   }
 
-  // Run dry while playing: held still until enough is loaded (`tick` lets it go).
+  // Run dry while playing. Three times a minute, and not for want of the server's work, is what asks for less.
   ranDry() {
-    const v = this.video;
-    if (!this.ran || this.held || v.seeking || v.paused || v.ended || !this.hls || this.ahead() >= 1) return;
-    // The moment after a seek is no sign of anything.
-    if (performance.now() - this.soughtAt > 3000) this.stalls++;
-    this.held = performance.now();
-    v.playbackRate = 0;
-    this.say();
-    this.report();
-  }
-
-  letGo() {
-    if (!this.held) return;
-    this.held = 0;
-    this.video.playbackRate = this.speed;
-    this.report();
-  }
-
-  tick() {
     const v = this.video, now = performance.now();
-    if (!this.source || this.failed) return;
-    const ahead = this.ahead();
-    if (this.held) {
-      if (enoughToGoOn(ahead, v.currentTime, v.duration, now - this.held)) this.letGo();
-      else this.report();
+    // The moment after a seek is no sign of anything.
+    if (!this.ran || v.seeking || v.paused || v.ended || document.hidden || now - this.soughtAt <= 3000 || this.ahead() >= 1) return;
+    this.stalls.push(now);
+    this.say("stalled");
+    if (blame(this.samples) !== "server" && repeatedStalls(this.stalls, now, this.askedForLess)) {
+      this.askedForLess = now;
+      this.emit("trouble", "network");
     }
-    const stand = this.watch.step({ position: v.currentTime, paused: v.paused, seeking: v.seeking, hidden: document.hidden,
-      held: this.held > 0, ahead }, now);
-    if (stand === "nudge") {
-      this.say("stood, nudged");
-      v.currentTime += 0.1;
-    } else if (stand === "give up") {
-      this.say("stood again, giving up");
-      this.fail("ERROR_CODE_DECODING_FAILED");
-    }
-    this.measure(ahead, now);
+    this.report();
   }
 
-  // What the stream does, for the player's menu, and the first sign of trouble, once for each stream opened.
-  measure(ahead, now) {
-    if (this.failed) return;
+  // What the stream does, for the player's menu.
+  measure() {
+    if (!this.source || this.failed) return;
     const v = this.video, quality = v.getVideoPlaybackQuality?.();
-    const total = quality?.totalVideoFrames ?? 0, lost = quality?.droppedVideoFrames ?? 0;
-    const dropped = document.hidden || v.paused ? 0 : droppedShare(this.frames, now, total, lost);
-    if (document.hidden || v.paused) this.frames.length = 0;
-    const speed = speedOf(this.samples);
-    const playing = this.ran && !v.paused && !v.seeking && !document.hidden;
-    if (!playing) this.playingSince = 0;
-    else if (!this.playingSince) this.playingSince = now;
-    if (!this.troubled && this.ran) {
-      const trouble = troubleOf({ stalls: this.stalls, dropped, ahead, before: this.aheadBefore,
-        target: this.hls?.config.maxMaxBufferLength ?? 60, speed, playedFor: this.playingSince ? now - this.playingSince : 0,
-        left: (v.duration || Infinity) - v.currentTime });
-      if (trouble) {
-        this.troubled = true;
-        const cause = trouble === "frames" ? "frames" : blame(this.samples);
-        this.say(`${trouble}, ${cause}`);
-        this.emit("trouble", cause);
-      }
-    }
-    this.aheadBefore = ahead;
-    if (++this.ticks % 2) return;
-    const level = this.hls?.levels?.[0];
-    this.emit("stats", v.videoWidth, v.videoHeight, level?.bitrate ?? 0, speed, total, lost, ahead);
+    this.emit("stats", v.videoWidth, v.videoHeight, this.hls?.levels?.[0]?.bitrate ?? 0, speedOf(this.samples),
+      quality?.totalVideoFrames ?? 0, quality?.droppedVideoFrames ?? 0, this.ahead());
   }
 
   // One line for whoever looks into a stutter: no address, no token.
@@ -415,22 +303,18 @@ class Player {
     const level = this.hls?.levels?.[0], v = this.video;
     console.info(`smw-video: ${this.how}, ${[level?.videoCodec, level?.audioCodec].filter(Boolean).join("+") || "codecs unknown"}, `
       + `${v.videoWidth}x${v.videoHeight}, ${this.samples.length ? speedOf(this.samples).toFixed(1) + "x real time" : "speed unknown"}, `
-      + `${this.stalls} stalls${what ? ", " + what : ""}`);
+      + `${this.stalls.length} stalls${what ? ", " + what : ""}`);
   }
 
   fail(code) {
     if (this.failed) return;
     this.failed = true;
-    clearInterval(this.timer);
-    this.timer = 0;
     this.stop();
     this.emit("failed", code);
   }
 
   stop() {
-    clearTimeout(this.deadline);
     clearInterval(this.watching);
-    this.held = 0;
     this.spin(false);
     this.hls?.destroy();
     this.hls = null;
@@ -451,31 +335,24 @@ class Player {
     this.start = startMs / 1000;
     this.started = false;
     this.unstuck = false;
-    // No picture at all after this long: the server or the browser can't do it this way.
-    this.deadline = setTimeout(() => this.started || this.fail("ERROR_CODE_TIMEOUT"), 60000);
     this.failed = false;
     this.recovered = false;
     this.wanted = true;
     this.ran = false;
-    this.stalls = 0;
+    this.stalls = [];
     this.samples = [];
-    this.frames = [];
-    this.troubled = false;
-    this.aheadBefore = 0;
-    this.playingSince = 0;
     this.soughtAt = 0;
-    this.ticks = 0;
-    this.watch = new Watch();
-    this.watching = setInterval(() => this.tick(), 500);
+    this.watching = setInterval(() => this.measure(), 1000);
     // What the server says it does with the picture, from its own address for the stream.
     const reasons = /[?&]transcodereasons=([^&]*)/i.exec(url)?.[1] ?? "";
-    this.how = /allowvideostreamcopy=false/i.test(url) || /video|bitrate/i.test(reasons) ? "converted" : "copied";
+    this.how = !isHls ? "direct" : /allowvideostreamcopy=false/i.test(url) || /video|bitrate/i.test(reasons) ? "converted" : "copied";
     const video = this.video;
     if (isHls && Hls.isSupported()) {
       this.openHls(this.source.base);
-    } else if (!this.source.headers.length) {
-      // A media element asks by itself, and sends no headers: only for what needs none.
-      video.src = this.source.base;
+    } else if (!isHls || !this.source.headers.length) {
+      // The file as it is, the browser asking by itself for the parts it wants: it sends no headers, which is enough for a
+      // server that gives a file without a login (Jellyfin does). One that doesn't refuses, and the app moves on.
+      video.src = request(this.source.base, this.source).url;
       if (this.start > 0) video.currentTime = this.start;
     } else {
       this.fail("ERROR_CODE_DECODER_UNSUPPORTED");
@@ -494,10 +371,12 @@ class Player {
       enableWorker: true,
       // A file of the app's own: the page's policy lets no worker be made of text.
       workerPath: new URL("./hls.worker.js", import.meta.url).href,
-      // Until the stream says its size (see `bufferFor`).
-      ...bufferFor(0),
+      // The rest as jellyfin-web has it.
+      manifestLoadingTimeOut: 20000,
+      maxBufferLength: bufferSeconds(url, navigator.userAgent),
+      maxMaxBufferLength: bufferSeconds(url, navigator.userAgent),
+      videoPreference: { preferHDR: true },
     });
-    hls.on(Hls.Events.MANIFEST_PARSED, () => Object.assign(hls.config, bufferFor(hls.levels[0]?.bitrate)));
     hls.on(Hls.Events.FRAG_BUFFERED, (_, data) => {
       if (this.hls !== hls || data.frag.type !== "main" || !Number.isFinite(data.frag.sn)) return;
       const loading = data.stats.loading;
@@ -552,14 +431,12 @@ class Player {
 
   pause() {
     this.wanted = false;
-    this.letGo();
     this.video.pause();
   }
 
   seek(ms) {
     if (this.failed) return;
     this.soughtAt = performance.now();
-    this.letGo();
     if (!this.started) this.start = ms / 1000;
     this.video.currentTime = ms / 1000;
   }
@@ -567,7 +444,7 @@ class Player {
   setSpeed(speed) {
     this.speed = speed;
     this.video.defaultPlaybackRate = speed;
-    if (!this.held) this.video.playbackRate = speed;
+    this.video.playbackRate = speed;
   }
 
   setMuted(muted) {
@@ -692,8 +569,6 @@ class Player {
     this.source = null;
     this.emit = () => {};
     this.unwatchCues();
-    clearInterval(this.timer);
-    this.timer = 0;
     this.texts.abort();
     this.stop();
     this.observer?.disconnect();
@@ -708,5 +583,4 @@ class Player {
 
 globalThis.smwVideo = {
   create: (emit) => new Player(emit),
-  decodes: (codec, tenBit, width, height, bitrate, done) => decodesWell(codec, tenBit, width, height, bitrate).then(done),
 };

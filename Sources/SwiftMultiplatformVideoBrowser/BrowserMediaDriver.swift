@@ -48,24 +48,6 @@ public final class BrowserMediaDriver: WebMediaDriver {
     private var released = false
     private var loading = false
 
-    /// Whether this browser decodes such a film smoothly and power efficiently (see `decodesWell` in video.js). True when
-    /// the player's script can't be had: then nothing is known against it.
-    @MainActor
-    public static func decodesWell(codec: String, tenBit: Bool, width: Int, height: Int, bitrate: Int) async -> Bool {
-        await withCheckedContinuation { answer in
-            PlayerScript.shared.module { module in
-                guard let ask = module?.decodes.function else { return answer.resume(returning: true) }
-                let done = JSClosure { arguments in
-                    answer.resume(returning: arguments.first?.boolean != false)
-                    return .undefined
-                }
-                // Kept: the answer comes later. One for each film started.
-                PlayerScript.shared.closures.append(done)
-                _ = ask(codec, tenBit, width, height, Double(bitrate), done)
-            }
-        }
-    }
-
     public init() {}
 
     private func run(_ call: @escaping (JSObject) -> Void) {
