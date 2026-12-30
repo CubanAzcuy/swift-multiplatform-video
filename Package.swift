@@ -6,6 +6,8 @@ func library(_ repo: String) -> Package.Dependency {
     Context.environment["SWIFT_MULTIPLATFORM_LOCAL"].map { .package(path: "\($0)/\(repo)") } ?? .package(url: "https://github.com/CubanAzcuy/\(repo).git", branch: "main")
 }
 let core: (String) -> Target.Dependency = { .product(name: $0, package: "swift-multiplatform") }
+// A web page has its own player, over swift-multiplatform-web. COMPOSE_PLATFORM=web also builds and tests its logic on a Mac.
+let isWeb = Context.environment["COMPOSE_PLATFORM"] == "web"
 
 let package = Package(
     name: "swift-multiplatform-video",
@@ -40,8 +42,42 @@ package.targets[0].dependencies.append(.target(name: "CMpv", condition: .when(pl
 // AetherEngine, unmodified and by version (LGPL-3.0): the player on every Apple platform. Mac Catalyst needs 7.87. A Linux host
 // neither fetches nor builds it, nor does `compose-android` (it sets COMPOSE_PLATFORM): it brings 900 MB of FFmpeg.
 #if os(macOS)
-if Context.environment["COMPOSE_PLATFORM"] != "android" {
+if Context.environment["COMPOSE_PLATFORM"] != "android" && !isWeb {
     package.dependencies.append(.package(url: "https://github.com/superuser404notfound/AetherEngine", exact: "7.87.0"))
     package.targets[0].dependencies.append(.product(name: "AetherEngine", package: "AetherEngine", condition: .when(platforms: [.iOS, .tvOS, .macCatalyst, .visionOS])))
 }
 #endif
+
+if isWeb {
+    let web: (String) -> Target.Dependency = { .product(name: $0, package: "swift-multiplatform-web") }
+    let javaScript: (String) -> Target.Dependency = { .product(name: $0, package: "JavaScriptKit", condition: .when(platforms: [.wasi])) }
+    package.products = [
+        .library(name: "SwiftMultiplatformVideo", targets: ["SwiftMultiplatformVideo"]),
+        // The page's side of the player: the one module here that imports JavaScriptKit.
+        .library(name: "SwiftMultiplatformVideoBrowser", targets: ["SwiftMultiplatformVideoBrowser"]),
+        // `swift package web-video-page`: puts the player's scripts beside a build.
+        .plugin(name: "WebVideoPage", targets: ["WebVideoPage"]),
+    ]
+    package.dependencies = [library("swift-multiplatform"), library("swift-multiplatform-web"),
+                            .package(url: "https://github.com/swiftwasm/JavaScriptKit.git", .upToNextMinor(from: "0.65.0"))]
+    package.targets = [
+        // What every platform shares, and the web's player over the `WebMediaDriver` interface. No JavaScript.
+        .target(name: "SwiftMultiplatformVideo", dependencies: [core("SwiftMultiplatformRuntime"), web("SwiftMultiplatformWeb")],
+                exclude: ["AetherPlayerEngine.apple.swift", "AVPlayerEngine.apple.swift", "DeviceMedia.swift", "ExoPlayerEngine.android.swift",
+                          "MpvEngine.swift", "MpvLibrary.swift", "MpvSession.swift", "PlayerControls.swift", "PlayerIcons.swift",
+                          "PlayerParts.apple.swift", "PlayerParts.material.swift", "Subtitles.swift", "VideoSurface.android.swift",
+                          "VideoSurface.apple.swift", "VideoSurface.linux.swift"]),
+        .target(name: "SwiftMultiplatformVideoBrowser", dependencies: ["SwiftMultiplatformVideo", core("SwiftMultiplatformRuntime"),
+                                                                       javaScript("JavaScriptKit")]),
+        .plugin(name: "WebVideoPage", capability: .command(
+            intent: .custom(verb: "web-video-page", description: "Puts the video player's scripts beside what `js` built"),
+            permissions: [.writeToPackageDirectory(reason: "writes the scripts into the build's output folder")])),
+        .testTarget(name: "SwiftMultiplatformVideoWebTests", dependencies: ["SwiftMultiplatformVideo", core("SwiftMultiplatformRuntime")]),
+        // The page that Tests/Web/run.ts drives in a browser.
+        .executableTarget(name: "WebVideoTest", dependencies: ["SwiftMultiplatformVideoBrowser", web("SwiftMultiplatformWebBrowser"),
+                                                              javaScript("JavaScriptKit"), core("SwiftMultiplatformRuntime")], path: "Tests/Web/app"),
+    ]
+    package.products.append(.executable(name: "WebVideoTest", targets: ["WebVideoTest"]))
+} else {
+    for target in package.targets where target.name == "SwiftMultiplatformVideo" { target.exclude.append("web") }
+}

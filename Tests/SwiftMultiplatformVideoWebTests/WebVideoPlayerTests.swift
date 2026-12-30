@@ -1,0 +1,183 @@
+import XCTest
+import SwiftMultiplatformRuntime
+@testable import SwiftMultiplatformVideo
+
+private final class FakeDriver: WebMediaDriver {
+    var onEvent: ((WebMediaEvent) -> Void)?
+    var calls: [String] = []
+    var opened: WebMedia?
+    var texts: [(url: String, headers: [String: String], done: (String?) -> Void)] = []
+
+    func open(_ media: WebMedia) { opened = media; calls.append("open") }
+    func play() { calls.append("play") }
+    func pause() { calls.append("pause") }
+    func seek(toMs: Int64) { calls.append("seek \(toMs)") }
+    func setSpeed(_ speed: Float) { calls.append("speed \(speed)") }
+    func setMuted(_ muted: Bool) { calls.append("muted \(muted)") }
+    func setVolume(_ volume: Float) { calls.append("volume \(volume)") }
+    func selectAudio(_ index: Int) { calls.append("audio \(index)") }
+    func selectSubtitle(_ index: Int?) { calls.append("text \(index.map { String($0) } ?? "off")") }
+    func fetchText(_ url: String, headers: [String: String], done: @escaping (String?) -> Void) { texts.append((url, headers, done)); calls.append("fetch") }
+    func setSession(title: String?, goesBack: Bool) { calls.append("session \(title ?? "-") \(goesBack)") }
+    func setContentMode(_ mode: VideoContentMode) {}
+    func setFullScreen(_ on: Bool) { calls.append("fullScreen \(on)") }
+    func attach(_ host: String) {}
+    func detach(_ host: String) {}
+    func release() { calls.append("release") }
+
+    func at(_ ms: Int64, paused: Bool = false, ready: Bool = true, waiting: Bool = false, ended: Bool = false) {
+        var state = WebMediaState()
+        state.positionMs = ms
+        state.durationMs = 60_000
+        state.paused = paused
+        state.ready = ready
+        state.waiting = waiting
+        state.ended = ended
+        onEvent?(.state(state))
+    }
+}
+
+private let vtt = "WEBVTT\r\n\r\nNOTE made up\r\n\r\n1\r\n00:00:01.000 --> 00:00:02.500 line:80%\r\n<i>First</i> &amp; second\r\nline\r\n\r\n00:03.000 --> 00:04.000\r\n{\\an8}Later\r\n"
+
+final class WebVideoPlayerTests: XCTestCase {
+    private func made(_ options: PlayerOptions = PlayerOptions()) -> (WebVideoPlayer, FakeDriver) {
+        let driver = FakeDriver()
+        return (WebVideoPlayer(driver: driver, options: options), driver)
+    }
+
+    private func source(subtitle: Bool = false) -> MediaSource {
+        MediaSource("https://media.example/v/master.m3u8?a=1", headers: ["Authorization": "made-up"], startPositionMs: 5000, title: "Lantern",
+                    subtitles: subtitle ? [SubtitleFile("https://media.example/s.vtt", label: "sidecar-3")] : [])
+    }
+
+    func testStates() {
+        let (player, driver) = made()
+        player.open(source())
+        XCTAssertEqual(player.snapshot.value.state, .buffering)
+        XCTAssertEqual(player.snapshot.value.positionMs, 5000)
+        XCTAssertEqual(driver.opened?.isHls, true)
+        XCTAssertEqual(driver.opened?.headers, ["Authorization": "made-up"])
+        driver.at(5000, ready: false)
+        XCTAssertEqual(player.snapshot.value.state, .buffering)
+        driver.at(5100)
+        XCTAssertEqual(player.snapshot.value.state, .playing)
+        driver.at(5200, waiting: true)
+        XCTAssertEqual(player.snapshot.value.state, .buffering)
+        driver.at(5200, paused: true, waiting: true)
+        XCTAssertEqual(player.snapshot.value.state, .paused)
+        driver.at(60_000, paused: true, ended: true)
+        XCTAssertEqual(player.snapshot.value.state, .ended)
+        player.seek(toMs: 90_000)
+        XCTAssertEqual(player.snapshot.value.positionMs, 60_000)
+        XCTAssertEqual(driver.calls.last, "seek 60000")
+    }
+
+    func testRefusedToStartByItself() {
+        let (player, driver) = made()
+        player.open(source())
+        driver.onEvent?(.blocked)
+        XCTAssertEqual(player.snapshot.value.state, .paused)
+        XCTAssertTrue(player.snapshot.value.needsTap)
+        driver.at(0, paused: true, ready: false)
+        XCTAssertEqual(player.snapshot.value.state, .paused)
+        driver.at(5000, paused: true)
+        XCTAssertTrue(player.snapshot.value.needsTap)
+        player.play()
+        XCTAssertFalse(player.snapshot.value.needsTap)
+        XCTAssertEqual(driver.calls.last, "play")
+    }
+
+    func testAnErrorStaysUntilTheNextSource() {
+        let (player, driver) = made()
+        player.open(source())
+        driver.onEvent?(.failed("ERROR_CODE_IO_BAD_HTTP_STATUS"))
+        driver.at(0, paused: true)
+        XCTAssertEqual(player.snapshot.value.state, .failed("ERROR_CODE_IO_BAD_HTTP_STATUS"))
+        player.open(source())
+        XCTAssertEqual(player.snapshot.value.state, .buffering)
+    }
+
+    func testCueFiles() {
+        XCTAssertEqual(subtitleCues(vtt), [TimedCue(startMs: 1000, endMs: 2500, text: "First & second\nline"),
+                                           TimedCue(startMs: 3000, endMs: 4000, text: "Later")])
+        XCTAssertEqual(subtitleCues("1\n00:00:01,500 --> 00:00:02,000\n<b>Bold</b>\n"), [TimedCue(startMs: 1500, endMs: 2000, text: "Bold")])
+        XCTAssertEqual(subtitleCues("<html>not subtitles</html>"), [])
+    }
+
+    func testASubtitleFile() {
+        let (player, driver) = made()
+        player.open(source(subtitle: true))
+        XCTAssertEqual(driver.texts.map(\.url), ["https://media.example/s.vtt"])
+        XCTAssertEqual(driver.texts[0].headers, ["Authorization": "made-up"])
+        XCTAssertEqual(player.snapshot.value.tracks.map(\.label), ["sidecar-3"])
+        XCTAssertEqual(player.snapshot.value.tracks.first?.isSelected, true)
+        driver.texts[0].done(vtt)
+        driver.at(1200)
+        XCTAssertEqual(player.snapshot.value.cues, [SubtitleCue("First & second\nline")])
+        driver.at(2600)
+        XCTAssertEqual(player.snapshot.value.cues, [])
+        driver.at(3500)
+        player.selectTrack(.subtitle, id: nil)
+        XCTAssertEqual(player.snapshot.value.cues, [])
+        player.selectTrack(.subtitle, id: "sidecar:0")
+        XCTAssertEqual(player.snapshot.value.cues, [SubtitleCue("Later")])
+        XCTAssertEqual(driver.texts.count, 1, "fetched once")
+    }
+
+    /// `open` drops what was being fetched for the source before, so the file is asked for after it.
+    func testASubtitleFileIsAskedForAfterItsVideo() {
+        let (player, driver) = made()
+        player.open(source(subtitle: true))
+        XCTAssertLessThan(driver.calls.firstIndex(of: "open") ?? .max, driver.calls.firstIndex(of: "fetch") ?? -1)
+    }
+
+    func testAFileThatComesLateIsDropped() {
+        let (player, driver) = made()
+        player.open(source(subtitle: true))
+        player.open(source())
+        driver.texts[0].done(vtt)
+        driver.at(1200)
+        XCTAssertEqual(player.snapshot.value.cues, [])
+    }
+
+    func testTracksOfTheStream() {
+        let (player, driver) = made()
+        player.open(source())
+        driver.onEvent?(.audioTracks([WebMediaTrack(label: "English", language: "en", isSelected: true),
+                                      WebMediaTrack(label: "Deutsch", language: "de", isSelected: false)]))
+        driver.onEvent?(.subtitleTracks([WebMediaTrack(label: "English", language: "en", isSelected: false)]))
+        XCTAssertEqual(player.snapshot.value.tracks.map(\.id), ["audio:0", "audio:1", "text:0"])
+        player.selectTrack(.audio, id: "audio:1")
+        XCTAssertEqual(driver.calls.last, "audio 1")
+        player.selectTrack(.subtitle, id: "text:0")
+        driver.onEvent?(.cues(["Hello"]))
+        XCTAssertEqual(player.snapshot.value.cues, [SubtitleCue("Hello")])
+        XCTAssertTrue(driver.calls.contains("text 0"))
+    }
+
+    func testMediaKeys() {
+        let (player, driver) = made(PlayerOptions(mediaSession: true, sessionGoesBack: false))
+        player.open(source())
+        XCTAssertEqual(driver.calls.last, "session Lantern false")
+        driver.at(20_000)
+        driver.onEvent?(.command(.seekBy(ms: -10_000)))
+        driver.onEvent?(.command(.seekTo(ms: 1000)))
+        XCTAssertEqual(player.snapshot.value.positionMs, 20_000, "nothing outside goes back")
+        driver.onEvent?(.command(.seekBy(ms: 10_000)))
+        XCTAssertEqual(player.snapshot.value.positionMs, 30_000)
+        driver.onEvent?(.command(.pause))
+        XCTAssertEqual(driver.calls.last, "pause")
+    }
+
+    func testReleased() {
+        let (player, driver) = made()
+        player.open(source(subtitle: true))
+        player.release()
+        player.release()
+        XCTAssertEqual(driver.calls.filter { $0 == "release" }.count, 1)
+        XCTAssertNil(driver.onEvent)
+        player.play()
+        player.open(source())
+        XCTAssertEqual(driver.calls.last, "release")
+    }
+}

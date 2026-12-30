@@ -1,0 +1,178 @@
+// The web player on a page. `import SwiftMultiplatformVideoBrowser` also brings the shared names.
+@_exported import SwiftMultiplatformVideo
+#if os(WASI)
+import JavaScriptKit
+import SwiftMultiplatformRuntime
+
+/// Loads `smw-video/video.js`, and hls.js with it, the first time a video starts. `swift package web-video-page` puts them there.
+private final class PlayerScript {
+    nonisolated(unsafe) static let shared = PlayerScript()
+    private var waiting: [(JSObject?) -> Void] = []
+    private var loading = false
+    private var closures: [JSClosure] = []
+
+    func module(_ use: @escaping (JSObject?) -> Void) {
+        if let module = JSObject.global.smwVideo.object { return use(module) }
+        waiting.append(use)
+        guard !loading else { return }
+        loading = true
+        let document = JSObject.global.document.object!
+        let script = document.createElement!("script").object!
+        let finish = { [self] in
+            loading = false
+            let module = JSObject.global.smwVideo.object
+            // One that didn't load is asked for again with the next video.
+            if module == nil { _ = script.remove!() }
+            let ready = waiting
+            waiting = []
+            for use in ready { use(module) }
+        }
+        let loaded = JSClosure { _ in finish(); return .undefined }
+        closures = [loaded]
+        script.type = "module"
+        script.src = "./smw-video/video.js"
+        script.onload = .object(loaded)
+        script.onerror = .object(loaded)
+        _ = document.head.object!.appendChild!(script)
+    }
+}
+
+/// A `<video>` element with hls.js. What is asked before the script has arrived is done when it has.
+public final class BrowserMediaDriver: WebMediaDriver {
+    public var onEvent: ((WebMediaEvent) -> Void)?
+    private var player: JSObject?
+    private var queued: [(JSObject) -> Void] = []
+    private var emit: JSClosure?
+    private var textAnswers: [Int: JSClosure] = [:]
+    private var lastText = 0
+    private var released = false
+    private var loading = false
+
+    public init() {}
+
+    private func run(_ call: @escaping (JSObject) -> Void) {
+        guard !released else { return }
+        if let player { return call(player) }
+        queued.append(call)
+        guard !loading else { return }
+        loading = true
+        PlayerScript.shared.module { [weak self] module in
+            guard let self, !released else { return }
+            loading = false
+            guard let create = module?.create.function else {
+                queued = []
+                onEvent?(.failed("ERROR_CODE_DECODER_INIT_FAILED"))
+                return
+            }
+            let emit = JSClosure { [weak self] arguments in
+                if let self, let event = Self.event(arguments) { onEvent?(event) }
+                return .undefined
+            }
+            self.emit = emit
+            player = create(emit).object!
+            let calls = queued
+            queued = []
+            for call in calls { call(player!) }
+        }
+    }
+
+    private static func event(_ a: [JSValue]) -> WebMediaEvent? {
+        func text(_ i: Int) -> String { a.indices.contains(i) ? a[i].string ?? "" : "" }
+        func number(_ i: Int) -> Double { a.indices.contains(i) ? a[i].number ?? 0 : 0 }
+        func flag(_ i: Int) -> Bool { a.indices.contains(i) && a[i].boolean == true }
+        func strings(_ i: Int) -> [String] {
+            guard a.indices.contains(i), let array = a[i].object, let count = array.length.number else { return [] }
+            return (0 ..< Int(count)).map { array[$0].string ?? "" }
+        }
+        switch text(0) {
+        case "state":
+            var state = WebMediaState()
+            state.positionMs = Int64(number(1))
+            state.durationMs = Int64(number(2))
+            state.bufferedMs = Int64(number(3))
+            state.paused = flag(4)
+            state.ready = flag(5)
+            state.waiting = flag(6)
+            state.ended = flag(7)
+            state.width = Int(number(8))
+            state.height = Int(number(9))
+            return .state(state)
+        case "blocked": return .blocked
+        case "failed": return .failed(text(1))
+        case "audioTracks", "subtitleTracks":
+            let languages = strings(2), selected = Int(number(3))
+            let tracks = strings(1).enumerated().map { i, label in
+                WebMediaTrack(label: label, language: languages.indices.contains(i) ? languages[i] : "", isSelected: i == selected)
+            }
+            return text(0) == "audioTracks" ? .audioTracks(tracks) : .subtitleTracks(tracks)
+        case "cues": return .cues(strings(1))
+        case "fullScreen": return .fullScreen(flag(1))
+        case "command":
+            let ms = Int64(number(2))
+            switch text(1) {
+            case "play": return .command(.play)
+            case "pause": return .command(.pause)
+            case "seekBy": return .command(.seekBy(ms: ms))
+            default: return .command(.seekTo(ms: ms))
+            }
+        default: return nil
+        }
+    }
+
+    private func call(_ name: String, _ arguments: [any ConvertibleToJSValue] = []) {
+        run { player in _ = player[name].function?(this: player, arguments: arguments) }
+    }
+
+    private static func array(_ strings: [String]) -> JSValue { strings.jsValue }
+
+    public func open(_ media: WebMedia) {
+        let names = media.headers.keys.sorted()
+        call("open", [media.url, Self.array(names), Self.array(names.map { media.headers[$0]! }), media.isHls, Double(media.startMs)])
+    }
+    public func play() { call("play") }
+    public func pause() { call("pause") }
+    public func seek(toMs: Int64) { call("seek", [Double(toMs)]) }
+    public func setSpeed(_ speed: Float) { call("setSpeed", [Double(speed)]) }
+    public func setMuted(_ muted: Bool) { call("setMuted", [muted]) }
+    public func setVolume(_ volume: Float) { call("setVolume", [Double(volume)]) }
+    public func selectAudio(_ index: Int) { call("selectAudio", [index]) }
+    public func selectSubtitle(_ index: Int?) { call("selectSubtitle", [index ?? -1]) }
+
+    public func fetchText(_ url: String, headers: [String: String], done: @escaping (String?) -> Void) {
+        lastText += 1
+        let asked = lastText
+        let answer = JSClosure { [weak self] arguments in
+            guard let self, textAnswers.removeValue(forKey: asked) != nil else { return .undefined }
+            done(arguments.first?.string)
+            return .undefined
+        }
+        textAnswers[asked] = answer
+        let names = headers.keys.sorted()
+        call("fetchText", [url, Self.array(names), Self.array(names.map { headers[$0]! }), answer])
+    }
+
+    public func setSession(title: String?, goesBack: Bool) { call("setSession", [title.map { JSValue.string($0) } ?? .null, goesBack]) }
+    public func setContentMode(_ mode: VideoContentMode) { call("setContentMode", [mode == .fit ? "contain" : mode == .fill ? "cover" : "fill"]) }
+    public func setFullScreen(_ on: Bool) { call("setFullScreen", [on]) }
+    public func attach(_ host: String) { call("attach", [host]) }
+    public func detach(_ host: String) { call("detach", [host]) }
+
+    public func release() {
+        guard !released else { return }
+        released = true
+        onEvent = nil
+        queued = []
+        if let player { _ = player.release!() }
+        player = nil
+        textAnswers = [:]
+        emit = nil
+    }
+}
+
+/// A player that lives as long as the place in the composition that asks for it.
+public func rememberVideoPlayer(options: PlayerOptions = PlayerOptions(), file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> any VideoPlayerEngine {
+    let engine = remember(AnyHashable(options), file: file, line: line, column: column) { WebVideoPlayer(driver: BrowserMediaDriver(), options: options) }
+    DisposableEffect(ObjectIdentifier(engine), file: file, line: line, column: column &+ 1) { return { engine.release() } }
+    return engine
+}
+#endif

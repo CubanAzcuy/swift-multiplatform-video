@@ -110,6 +110,8 @@ public struct PlaybackSnapshot: Equatable, Sendable {
     public var volume: Float = 1
     public var isPictureInPicture = false
     public var isFullScreen = false
+    /// A web page only: the browser wants a click or a key press before it plays, so it stands paused.
+    public var needsTap = false
     public init() {}
     /// True while it plays or waits for data to go on playing: what a play/pause button shows.
     public var isPlayingOrBuffering: Bool { state == .playing || state == .buffering }

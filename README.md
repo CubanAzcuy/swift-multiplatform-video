@@ -89,6 +89,15 @@ swift test
 
 [Apache License 2.0](LICENSE).
 
+In a web page: [hls.js](https://github.com/video-dev/hls.js) 1.7.5 (Apache 2.0, [its licence](page/LICENSE-hls.js.txt)), unmodified, from the
+npm registry (`hls.js-1.7.5.tgz`, sha512 `QeE7+eC4fQ5LoeUbfg86tf6M5Nr9LMPMtRCRN42SsKM7AAKGjNULFFlWfKlNZDtBbFBmwQ8VM/pKIcx7TvNE5g==`).
+The files in `page/`, by SHA-256:
+
+```
+64d469ad9bb075166d42348a6b71e41239835bbb0c30af7e47ec492203adb849  hls.min.mjs
+189e7975252973e1c1ca9f108b33575a0b490227119b136e06e4a2af4a86876c  hls.worker.js
+```
+
 AetherEngine is LGPL-3.0 and used unmodified. libmpv and FFmpeg have their own licenses, which depend on how they were built.
 
 Want to help? See [Contributing](CONTRIBUTING.md).
