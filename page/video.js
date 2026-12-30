@@ -4,7 +4,7 @@
 // would take them along), and a token in the query of an address is taken out, so that it is neither sent twice nor shows in the
 // browser's console.
 
-import Hls from "./hls.min.mjs";
+import Hls from "./hls.min.js";
 
 const TOKEN_PARAMETERS = ["api_key", "apikey", "x-plex-token"];
 const EVENTS = ["loadstart", "loadedmetadata", "loadeddata", "canplay", "play", "playing", "pause", "waiting", "stalled",

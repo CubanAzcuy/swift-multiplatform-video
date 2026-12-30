@@ -94,7 +94,7 @@ npm registry (`hls.js-1.7.5.tgz`, sha512 `QeE7+eC4fQ5LoeUbfg86tf6M5Nr9LMPMtRCRN4
 The files in `page/`, by SHA-256:
 
 ```
-64d469ad9bb075166d42348a6b71e41239835bbb0c30af7e47ec492203adb849  hls.min.mjs
+64d469ad9bb075166d42348a6b71e41239835bbb0c30af7e47ec492203adb849  hls.min.js    (the release's hls.min.mjs, renamed: not every server knows .mjs)
 189e7975252973e1c1ca9f108b33575a0b490227119b136e06e4a2af4a86876c  hls.worker.js
 ```
 
