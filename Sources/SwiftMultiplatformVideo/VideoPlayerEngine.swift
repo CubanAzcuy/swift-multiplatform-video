@@ -117,6 +117,8 @@ public struct PlaybackSnapshot: Equatable, Sendable {
     public var trouble: PlaybackTrouble?
     /// While `setStatsWatched` is on, about once a second.
     public var stats: PlaybackStats?
+    /// A web page only: what a mouse is doing over it.
+    public var pointer = PointerUse.none
     public init() {}
     /// True while it plays or waits for data to go on playing: what a play/pause button shows.
     public var isPlayingOrBuffering: Bool { state == .playing || state == .buffering }
@@ -174,6 +176,10 @@ public struct PlaybackPause: Equatable, Sendable {
 
 /// `data`: the next part hadn't arrived, and the player can't tell whether the server or the network was slow.
 public enum PlaybackWait: String, Sendable { case server, network, decoder, data }
+
+/// A mouse over a web page's player: `moving` shows the controls and keeps them; `still` (it rested a few seconds, away from them,
+/// while playing) hides them; `none`: no mouse, or a key was used since.
+public enum PointerUse: String, Sendable { case none, moving, still }
 
 public enum VideoContentMode: Int, Sendable { case fit, fill, stretch }
 

@@ -103,6 +103,15 @@ final class WebVideoPlayerTests: XCTestCase {
         XCTAssertFalse(player.snapshot.value.needsTap || player.snapshot.value.isMuted)
     }
 
+    func testWhatTheMouseIsDoingIsPassedOn() {
+        let (player, driver) = made()
+        player.open(source())
+        driver.onEvent?(.pointer(.moving))
+        XCTAssertEqual(player.snapshot.value.pointer, .moving)
+        player.open(source())
+        XCTAssertEqual(player.snapshot.value.pointer, .moving)
+    }
+
     func testTroubleAndWhatTheStreamDoesArePassedOnUntilTheNextSource() {
         let (player, driver) = made()
         player.open(source())

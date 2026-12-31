@@ -61,6 +61,7 @@ public enum WebMediaEvent: Equatable, Sendable {
     /// The lines of the stream's own subtitle track to show now.
     case cues([String])
     case fullScreen(Bool)
+    case pointer(PointerUse)
     case command(WebMediaCommand)
 }
 

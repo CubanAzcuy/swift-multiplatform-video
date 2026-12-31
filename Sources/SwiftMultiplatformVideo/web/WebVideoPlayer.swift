@@ -235,6 +235,8 @@ public final class WebVideoPlayer: VideoPlayerEngine {
             return
         case .fullScreen(let on):
             next.isFullScreen = on
+        case .pointer(let use):
+            next.pointer = use
         case .command(let command):
             switch command {
             case .play: play()
