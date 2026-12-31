@@ -110,6 +110,17 @@ public final class BrowserMediaDriver: WebMediaDriver {
             stats.frames = Int(number(5))
             stats.droppedFrames = Int(number(6))
             stats.loadedSeconds = number(7)
+            func known(_ i: Int) -> Int? { number(i) >= 0 && a.indices.contains(i) ? Int(number(i)) : nil }
+            stats.videoCodec = text(8).isEmpty ? nil : text(8)
+            stats.audioCodec = text(9).isEmpty ? nil : text(9)
+            stats.waitMs = known(10)
+            stats.loadMs = known(11)
+            stats.arrivalBitrate = known(12)
+            stats.openRequests = known(13)
+            stats.loadingMs = known(14)
+            stats.firstPictureMs = known(15)
+            stats.pixelRatio = number(16) > 0 ? number(16) : nil
+            stats.pauses = a.indices.contains(17) ? pauses(a[17]) : nil
             return .stats(stats)
         case "failed": return .failed(text(1))
         case "audioTracks", "subtitleTracks":
@@ -129,6 +140,17 @@ public final class BrowserMediaDriver: WebMediaDriver {
             default: return .command(.seekTo(ms: ms))
             }
         default: return nil
+        }
+    }
+
+    /// Four values to a pause: where, how long (-1: still), loaded ahead before, what for.
+    private static func pauses(_ value: JSValue) -> [PlaybackPause] {
+        guard let array = value.object, let count = array.length.number else { return [] }
+        return stride(from: 0, to: Int(count) - 3, by: 4).map { i in
+            let length = array[i + 1].number ?? -1
+            return PlaybackPause(atSeconds: array[i].number ?? 0, lengthMs: length < 0 ? nil : Int(length),
+                                 aheadBeforeSeconds: array[i + 2].number ?? 0,
+                                 waitedFor: PlaybackWait(rawValue: array[i + 3].string ?? "") ?? .network)
         }
     }
 

@@ -135,8 +135,36 @@ public struct PlaybackStats: Equatable, Sendable {
     public var speed = 0.0
     public var frames = 0, droppedFrames = 0
     public var loadedSeconds = 0.0
+    /// The rest are nil where they aren't known.
+    public var videoCodec, audioCodec: String?
+    /// The last segment: how long for its first byte, and then for the rest.
+    public var waitMs, loadMs: Int?
+    /// Bits a second while segments were arriving.
+    public var arrivalBitrate: Int?
+    /// The stream's playlists and segments being asked for.
+    public var openRequests: Int?
+    /// From the source being opened to knowing what it is, and from then to the first picture.
+    public var loadingMs, firstPictureMs: Int?
+    /// Screen pixels to a point.
+    public var pixelRatio: Double?
+    /// The pauses for want of data, in order.
+    public var pauses: [PlaybackPause]?
     public init() {}
 }
+
+/// Playback stopped by itself: where in the video, for how long (nil: it still is), how much was loaded ahead a few seconds
+/// before, and what it waited for.
+public struct PlaybackPause: Equatable, Sendable {
+    public var atSeconds: Double
+    public var lengthMs: Int?
+    public var aheadBeforeSeconds: Double
+    public var waitedFor: PlaybackWait
+    public init(atSeconds: Double, lengthMs: Int?, aheadBeforeSeconds: Double, waitedFor: PlaybackWait) {
+        self.atSeconds = atSeconds; self.lengthMs = lengthMs; self.aheadBeforeSeconds = aheadBeforeSeconds; self.waitedFor = waitedFor
+    }
+}
+
+public enum PlaybackWait: String, Sendable { case server, network, decoder }
 
 public enum VideoContentMode: Int, Sendable { case fit, fill, stretch }
 

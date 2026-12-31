@@ -1,5 +1,5 @@
 // What the player decides without a page: deno test Tests/Web/watch.ts
-import { blame, bufferSeconds, loadedAhead, mediaStep, networkStep, repeatedStalls, speedOf, standsAtStart } from "../../page/video.js";
+import { arrivalOf, blame, bufferSeconds, loadedAhead, mediaStep, networkStep, repeatedStalls, speedOf, standsAtStart, waitedFor } from "../../page/video.js";
 
 function equal(got: unknown, expected: unknown, what = "") {
   if (JSON.stringify(got) !== JSON.stringify(expected)) throw new Error(`${what}: ${JSON.stringify(got)} instead of ${JSON.stringify(expected)}`);
@@ -59,4 +59,12 @@ Deno.test("a media error is recovered from twice before it is given up on", () =
   equal(mediaStep(11000, 10000, -Infinity), "swap");
   equal(mediaStep(12000, 10000, 11000), "fail");
   equal(mediaStep(20000, 10000, 11000), "recover");
+});
+
+Deno.test("what a pause waited for, and how fast segments arrive", () => {
+  equal(waitedFor(3, []), "decoder");
+  equal(waitedFor(0, [[4, 5000, 4500]]), "server");
+  equal(waitedFor(0, []), "network");
+  equal(arrivalOf([[6, 1100, 100, 10_000_000]]), 80_000_000);
+  equal(arrivalOf([]), -1);
 });

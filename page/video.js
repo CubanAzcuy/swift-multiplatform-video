@@ -34,7 +34,7 @@ function send(url, source, more, signal) {
 
 function makeSource(url, names, values) {
   const target = new URL(url, document.baseURI);
-  return { base: target.href, origin: target.origin, headers: names.map((name, i) => [name, values[i]]) };
+  return { base: target.href, origin: target.origin, headers: names.map((name, i) => [name, values[i]]), open: 0 };
 }
 
 const stats = () => ({
@@ -79,6 +79,7 @@ function loaderFor(source) {
       };
       this.wait(late, policy.maxTimeToFirstByteMs || config.timeout || 20000);
       const more = context.rangeEnd ? [["Range", `bytes=${context.rangeStart}-${context.rangeEnd - 1}`]] : [];
+      source.open++;
       send(context.url, source, more, controller.signal).then(async (response) => {
         stats.loading.first = performance.now();
         this.response = response;
@@ -104,7 +105,7 @@ function loaderFor(source) {
         stats.loading.end = performance.now();
         // The browser's own words can repeat the address.
         callbacks.onError({ code: 0, text: "the request failed" }, context, null, stats);
-      });
+      }).finally(() => source.open--);
     }
 
     // hls.js says `Infinity` for no limit, which `setTimeout` takes for "at once".
@@ -174,6 +175,17 @@ export function mediaStep(now, recovered, swapped) {
   return now - recovered > 3000 ? "recover" : now - swapped > 3000 ? "swap" : "fail";
 }
 
+// What a pause waited for: with data loaded it is the decoder, else whoever the segments came slowly from.
+export function waitedFor(ahead, samples) {
+  return ahead >= 1 ? "decoder" : blame(samples);
+}
+
+// Bits a second while segments were arriving (the wait for their first byte aside); -1 while unknown.
+export function arrivalOf(samples) {
+  const bytes = samples.reduce((sum, s) => sum + (s[3] ?? 0), 0), ms = samples.reduce((sum, s) => sum + s[1] - s[2], 0);
+  return bytes > 0 && ms > 0 ? Math.round((bytes * 8000) / ms) : -1;
+}
+
 class Player {
   constructor(emit) {
     this.emit = emit;
@@ -187,6 +199,9 @@ class Player {
     this.unstuck = false;
     // When less was last asked for: it lasts beyond the stream it was asked about.
     this.askedForLess = -Infinity;
+    // The pauses for want of data, of every stream of this player, and the last few readings of what was loaded ahead.
+    this.pauses = [];
+    this.aheads = [];
     this.speed = 1;
     this.watching = 0;
     this.host = null;
@@ -210,7 +225,12 @@ class Player {
     video.addEventListener("canplay", () => {
       if (this.wanted && !this.ran && video.paused && !this.failed && this.source) this.play();
     });
-    video.addEventListener("playing", () => (this.ran = true));
+    video.addEventListener("playing", () => {
+      this.ran = true;
+      this.endPause();
+    });
+    for (const type of ["pause", "seeking"]) video.addEventListener(type, () => this.endPause());
+    video.addEventListener("loadedmetadata", () => (this.loadingMs ??= Math.round(performance.now() - this.openedAt)));
     video.addEventListener("waiting", () => this.ranDry());
     this.onError = () => {
       const code = video.error?.code;
@@ -245,6 +265,7 @@ class Player {
     if (!this.source || this.failed) return;
     if (v.readyState >= 2 && !this.started) {
       this.started = true;
+      this.firstPictureMs = Math.round(performance.now() - this.openedAt - (this.loadingMs ?? 0));
       // Sound without the picture the film has: this browser couldn't decode it after all.
       if (!v.videoWidth && (!this.hls || this.hls.levels?.[0]?.videoCodec)) return this.fail("ERROR_CODE_DECODING_FAILED");
     }
@@ -293,7 +314,12 @@ class Player {
   ranDry() {
     const v = this.video, now = performance.now();
     // The moment after a seek is no sign of anything.
-    if (!this.ran || v.seeking || v.paused || v.ended || document.hidden || now - this.soughtAt <= 3000 || this.ahead() >= 1) return;
+    if (!this.ran || v.seeking || v.paused || v.ended || document.hidden || now - this.soughtAt <= 3000) return;
+    const ahead = this.ahead();
+    this.endPause();
+    this.pauses.push({ at: v.currentTime, began: now, ms: -1, before: this.aheads[0] ?? ahead, for: waitedFor(ahead, this.samples) });
+    if (this.pauses.length > 50) this.pauses.shift();
+    if (ahead >= 1) return;
     this.stalls.push(now);
     this.say("stalled");
     if (blame(this.samples) !== "server" && repeatedStalls(this.stalls, now, this.askedForLess)) {
@@ -303,12 +329,22 @@ class Player {
     this.report();
   }
 
-  // What the stream does, for the player's menu.
+  endPause() {
+    const last = this.pauses.at(-1);
+    if (last && last.ms < 0) last.ms = Math.round(performance.now() - last.began);
+  }
+
+  // What the stream does, for the player's menu and its stats. -1 and "" are what isn't known.
   measure() {
     if (!this.source || this.failed) return;
-    const v = this.video, quality = v.getVideoPlaybackQuality?.();
-    this.emit("stats", v.videoWidth, v.videoHeight, this.hls?.levels?.[0]?.bitrate ?? 0, speedOf(this.samples),
-      quality?.totalVideoFrames ?? 0, quality?.droppedVideoFrames ?? 0, this.ahead());
+    const v = this.video, quality = v.getVideoPlaybackQuality?.(), level = this.hls?.levels?.[0], last = this.samples.at(-1);
+    this.aheads.push(this.ahead());
+    if (this.aheads.length > 6) this.aheads.shift();
+    this.emit("stats", v.videoWidth, v.videoHeight, level?.bitrate ?? 0, speedOf(this.samples),
+      quality?.totalVideoFrames ?? 0, quality?.droppedVideoFrames ?? 0, this.ahead(),
+      level?.videoCodec ?? "", level?.audioCodec ?? "", last ? Math.round(last[2]) : -1, last ? Math.round(last[1] - last[2]) : -1,
+      arrivalOf(this.samples), this.hls ? this.source.open : -1, this.loadingMs ?? -1, this.firstPictureMs ?? -1,
+      globalThis.devicePixelRatio ?? 1, this.pauses.flatMap((p) => [p.at, p.ms, p.before, p.for]));
   }
 
   // One line for whoever looks into a stutter: no address, no token.
@@ -356,6 +392,10 @@ class Player {
     this.stalls = [];
     this.samples = [];
     this.soughtAt = 0;
+    this.openedAt = performance.now();
+    this.loadingMs = this.firstPictureMs = undefined;
+    this.aheads = [];
+    this.endPause();
     this.watching = setInterval(() => this.measure(), 1000);
     // What the server says it does with the picture, from its own address for the stream.
     const reasons = /[?&]transcodereasons=([^&]*)/i.exec(url)?.[1] ?? "";
@@ -394,7 +434,7 @@ class Player {
     hls.on(Hls.Events.FRAG_BUFFERED, (_, data) => {
       if (this.hls !== hls || data.frag.type !== "main" || !Number.isFinite(data.frag.sn)) return;
       const loading = data.stats.loading;
-      this.samples.push([data.frag.duration, loading.end - loading.start, loading.first - loading.start]);
+      this.samples.push([data.frag.duration, loading.end - loading.start, loading.first - loading.start, data.stats.total]);
       if (this.samples.length > 4) this.samples.shift();
       if (this.samples.length === 4 && !this.saidStart) {
         this.saidStart = true;
