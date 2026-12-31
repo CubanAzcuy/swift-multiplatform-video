@@ -243,4 +243,12 @@ final class WebVideoSupportTests: XCTestCase {
         XCTAssertEqual(support.video["hevc"], 10)
         XCTAssertFalse(support.hdr10 || support.hlg)
     }
+
+    func testANumberTooBigForABrowsersIntIsKeptInside() {
+        XCTAssertEqual(wholeNumber(8_800_000_000), 2_147_483_647)
+        XCTAssertEqual(wholeNumber(.infinity), 2_147_483_647)
+        XCTAssertEqual(wholeNumber(-.infinity), -2_147_483_648)
+        XCTAssertEqual(wholeNumber(.nan), 0)
+        XCTAssertEqual(wholeNumber(80_000_000), 80_000_000)
+    }
 }

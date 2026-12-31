@@ -95,22 +95,22 @@ public final class BrowserMediaDriver: WebMediaDriver {
             state.ready = flag(5)
             state.waiting = flag(6)
             state.ended = flag(7)
-            state.width = Int(number(8))
-            state.height = Int(number(9))
+            state.width = wholeNumber(number(8))
+            state.height = wholeNumber(number(9))
             return .state(state)
         case "blocked": return .blocked
         case "soundRefused": return .soundRefused
         case "trouble": return PlaybackTrouble(rawValue: text(1)).map { .trouble($0) }
         case "stats":
             var stats = PlaybackStats()
-            stats.width = Int(number(1))
-            stats.height = Int(number(2))
-            stats.bitrate = Int(number(3))
+            stats.width = wholeNumber(number(1))
+            stats.height = wholeNumber(number(2))
+            stats.bitrate = wholeNumber(number(3))
             stats.speed = number(4)
-            stats.frames = Int(number(5))
-            stats.droppedFrames = Int(number(6))
+            stats.frames = wholeNumber(number(5))
+            stats.droppedFrames = wholeNumber(number(6))
             stats.loadedSeconds = number(7)
-            func known(_ i: Int) -> Int? { number(i) >= 0 && a.indices.contains(i) ? Int(number(i)) : nil }
+            func known(_ i: Int) -> Int? { number(i) >= 0 && a.indices.contains(i) ? wholeNumber(number(i)) : nil }
             stats.videoCodec = text(8).isEmpty ? nil : text(8)
             stats.audioCodec = text(9).isEmpty ? nil : text(9)
             stats.waitMs = known(10)
@@ -124,7 +124,7 @@ public final class BrowserMediaDriver: WebMediaDriver {
             return .stats(stats)
         case "failed": return .failed(text(1))
         case "audioTracks", "subtitleTracks":
-            let languages = strings(2), selected = Int(number(3))
+            let languages = strings(2), selected = wholeNumber(number(3))
             let tracks = strings(1).enumerated().map { i, label in
                 WebMediaTrack(label: label, language: languages.indices.contains(i) ? languages[i] : "", isSelected: i == selected)
             }
@@ -148,7 +148,7 @@ public final class BrowserMediaDriver: WebMediaDriver {
         guard let array = value.object, let count = array.length.number else { return [] }
         return stride(from: 0, to: Int(count) - 3, by: 4).map { i in
             let length = array[i + 1].number ?? -1
-            return PlaybackPause(atSeconds: array[i].number ?? 0, lengthMs: length < 0 ? nil : Int(length),
+            return PlaybackPause(atSeconds: array[i].number ?? 0, lengthMs: length < 0 ? nil : wholeNumber(length),
                                  aheadBeforeSeconds: array[i + 2].number ?? 0,
                                  waitedFor: PlaybackWait(rawValue: array[i + 3].string ?? "") ?? .network)
         }
