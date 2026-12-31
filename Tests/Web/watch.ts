@@ -1,5 +1,5 @@
 // What the player decides without a page: deno test Tests/Web/watch.ts
-import { arrivalOf, blame, bufferSeconds, loadedAhead, mediaStep, networkStep, repeatedStalls, Resting, speedOf, standsAtStart, waitedFor } from "../../page/video.js";
+import { arrivalOf, blame, bufferSeconds, loadedAhead, mediaStep, networkStep, playingLevel, repeatedStalls, Resting, speedOf, standsAtStart, waitedFor } from "../../page/video.js";
 
 function equal(got: unknown, expected: unknown, what = "") {
   if (JSON.stringify(got) !== JSON.stringify(expected)) throw new Error(`${what}: ${JSON.stringify(got)} instead of ${JSON.stringify(expected)}`);
@@ -52,6 +52,14 @@ Deno.test("after a network error loading starts again, unless the server refused
   equal(networkStep(500, true), "fail");
   equal(networkStep(0, true), "fail");
   equal(networkStep(undefined, false), "fail", "no playlist yet");
+});
+
+Deno.test("the stats tell of the picture that plays, not of the first in the list", () => {
+  const levels = ["converted", "as it is"];
+  equal(playingLevel({ levels, currentLevel: 1, loadLevel: 0 }), "as it is");
+  equal(playingLevel({ levels, currentLevel: -1, loadLevel: 1 }), "as it is", "nothing plays yet");
+  equal(playingLevel({ levels, currentLevel: -1, loadLevel: -1 }), "converted");
+  equal(playingLevel(null), undefined, "a file, not a stream");
 });
 
 Deno.test("a media error is recovered from twice before it is given up on", () => {

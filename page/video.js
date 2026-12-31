@@ -163,6 +163,13 @@ export function blame(samples) {
   return waited > took - waited ? "server" : "network";
 }
 
+// The picture that plays, of the ones a playlist offers. Not the first: Jellyfin offers an HDR film as it is and converted, and
+// hls.js sorts the converted ones to the front. Before one plays, the one being loaded.
+export function playingLevel(hls) {
+  const levels = hls?.levels ?? [];
+  return levels[hls?.currentLevel] ?? levels[hls?.loadLevel] ?? levels[0];
+}
+
 // What a fatal network error of hls.js gets, as jellyfin-web has it: loading starts again, unless the server refused (400 or
 // more) or there was no answer at all (0: hls.js has given up asking by then). Without a playlist there is nothing to start.
 export function networkStep(code, hasPlaylist) {
@@ -335,7 +342,7 @@ class Player {
       this.started = true;
       this.firstPictureMs = Math.round(performance.now() - this.openedAt - (this.loadingMs ?? 0));
       // Sound without the picture the film has: this browser couldn't decode it after all.
-      if (!v.videoWidth && (!this.hls || this.hls.levels?.[0]?.videoCodec)) return this.fail("ERROR_CODE_DECODING_FAILED");
+      if (!v.videoWidth && (!this.hls || playingLevel(this.hls)?.videoCodec)) return this.fail("ERROR_CODE_DECODING_FAILED");
     }
     if (this.started && !this.unstuck) {
       this.unstuck = true;
@@ -412,7 +419,7 @@ class Player {
   // What the stream does, for the player's menu and its stats. -1 and "" are what isn't known.
   measure() {
     if (!this.source || this.failed) return;
-    const v = this.video, quality = v.getVideoPlaybackQuality?.(), level = this.hls?.levels?.[0], last = this.samples.at(-1);
+    const v = this.video, quality = v.getVideoPlaybackQuality?.(), level = playingLevel(this.hls), last = this.samples.at(-1);
     this.emit("stats", v.videoWidth, v.videoHeight, level?.bitrate ?? 0, speedOf(this.samples),
       quality?.totalVideoFrames ?? -1, quality?.droppedVideoFrames ?? -1, this.ahead(),
       level?.videoCodec ?? "", level?.audioCodec ?? "", last ? Math.round(last[2]) : -1, last ? Math.round(last[1] - last[2]) : -1,
@@ -434,7 +441,7 @@ class Player {
   // One line for whoever looks into a stutter: no address, no token.
   say(what = "") {
     if (!this.source) return;
-    const level = this.hls?.levels?.[0], v = this.video;
+    const level = playingLevel(this.hls), v = this.video;
     console.info(`smw-video: ${this.how}, ${[level?.videoCodec, level?.audioCodec].filter(Boolean).join("+") || "codecs unknown"}, `
       + `${v.videoWidth}x${v.videoHeight}, ${this.samples.length ? speedOf(this.samples).toFixed(1) + "x real time" : "speed unknown"}, `
       + `${this.stalls.length} stalls${what ? ", " + what : ""}`);
