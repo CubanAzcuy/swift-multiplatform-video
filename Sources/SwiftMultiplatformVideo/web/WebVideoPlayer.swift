@@ -49,6 +49,7 @@ public final class WebVideoPlayer: VideoPlayerEngine {
         next.isMuted = kept.isMuted
         next.volume = kept.volume
         next.isFullScreen = kept.isFullScreen
+        next.pointer = kept.pointer
         // Still muted for want of a click: the button for the sound stays.
         next.needsTap = kept.needsTap && kept.isMuted
         snapshot.value = next
