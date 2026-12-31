@@ -1,5 +1,5 @@
 // What the player decides without a page: deno test Tests/Web/watch.ts
-import { blame, bufferSeconds, loadedAhead, repeatedStalls, speedOf, standsAtStart } from "../../page/video.js";
+import { blame, bufferSeconds, loadedAhead, mediaStep, networkStep, repeatedStalls, speedOf, standsAtStart } from "../../page/video.js";
 
 function equal(got: unknown, expected: unknown, what = "") {
   if (JSON.stringify(got) !== JSON.stringify(expected)) throw new Error(`${what}: ${JSON.stringify(got)} instead of ${JSON.stringify(expected)}`);
@@ -43,4 +43,20 @@ Deno.test("a long wait for the first byte is the server, a long download the net
   equal(blame([[4, 5000, 100]]), "network");
   equal(blame([]), "network");
   equal(speedOf([[4, 2000]]), 2);
+});
+
+Deno.test("after a network error loading starts again, unless the server refused or never answered", () => {
+  equal(networkStep(undefined, true), "reload", "too slow");
+  equal(networkStep(200, true), "reload");
+  equal(networkStep(404, true), "fail");
+  equal(networkStep(500, true), "fail");
+  equal(networkStep(0, true), "fail");
+  equal(networkStep(undefined, false), "fail", "no playlist yet");
+});
+
+Deno.test("a media error is recovered from twice before it is given up on", () => {
+  equal(mediaStep(10000, -Infinity, -Infinity), "recover");
+  equal(mediaStep(11000, 10000, -Infinity), "swap");
+  equal(mediaStep(12000, 10000, 11000), "fail");
+  equal(mediaStep(20000, 10000, 11000), "recover");
 });

@@ -162,6 +162,18 @@ export function blame(samples) {
   return waited > took - waited ? "server" : "network";
 }
 
+// What a fatal network error of hls.js gets, as jellyfin-web has it: loading starts again, unless the server refused (400 or
+// more) or there was no answer at all (0: hls.js has given up asking by then). Without a playlist there is nothing to start.
+export function networkStep(code, hasPlaylist) {
+  return code >= 400 || code === 0 || !hasPlaylist ? "fail" : "reload";
+}
+
+// What a media error gets, as jellyfin-web has it (`handleHlsJsMediaError`): a recovery, then one with the other sound codec,
+// neither sooner than 3 seconds after the last of its kind.
+export function mediaStep(now, recovered, swapped) {
+  return now - recovered > 3000 ? "recover" : now - swapped > 3000 ? "swap" : "fail";
+}
+
 class Player {
   constructor(emit) {
     this.emit = emit;
@@ -171,7 +183,7 @@ class Player {
     this.started = false;
     this.wanted = false;
     this.failed = false;
-    this.recovered = false;
+    this.recovered = this.swapped = -Infinity;
     this.unstuck = false;
     // When less was last asked for: it lasts beyond the stream it was asked about.
     this.askedForLess = -Infinity;
@@ -201,8 +213,10 @@ class Player {
     video.addEventListener("playing", () => (this.ran = true));
     video.addEventListener("waiting", () => this.ranDry());
     this.onError = () => {
-      if (this.hls || !video.getAttribute("src")) return;
       const code = video.error?.code;
+      // A picture the element gives up on while hls.js feeds it is recovered as hls.js's own media errors are.
+      if (this.hls) return code === 3 ? this.recoverMedia() : undefined;
+      if (!video.getAttribute("src")) return;
       this.fail(code === 2 ? "ERROR_CODE_IO_NETWORK_CONNECTION_FAILED" : code === 3 ? "ERROR_CODE_DECODING_FAILED"
         : "ERROR_CODE_PARSING_CONTAINER_UNSUPPORTED");
     };
@@ -336,7 +350,7 @@ class Player {
     this.started = false;
     this.unstuck = false;
     this.failed = false;
-    this.recovered = false;
+    this.recovered = this.swapped = -Infinity;
     this.wanted = true;
     this.ran = false;
     this.stalls = [];
@@ -391,13 +405,15 @@ class Player {
     hls.subtitleDisplay = false;
     hls.on(Hls.Events.ERROR, (_, data) => {
       if (!data.fatal || this.hls !== hls) return;
-      if (data.type === Hls.ErrorTypes.MEDIA_ERROR && !this.recovered) {
-        this.recovered = true;
-        hls.recoverMediaError();
-      } else if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-        this.fail(data.response?.code >= 400 ? "ERROR_CODE_IO_BAD_HTTP_STATUS" : "ERROR_CODE_IO_NETWORK_CONNECTION_FAILED");
+      if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+        this.recoverMedia();
+      } else if (data.type !== Hls.ErrorTypes.NETWORK_ERROR) {
+        this.fail("ERROR_CODE_PARSING_MANIFEST_MALFORMED");
+      } else if (networkStep(data.response?.code, hls.levels?.length > 0) === "reload") {
+        this.say("loading again after a network error");
+        hls.startLoad();
       } else {
-        this.fail(data.type === Hls.ErrorTypes.MEDIA_ERROR ? "ERROR_CODE_DECODING_FAILED" : "ERROR_CODE_PARSING_MANIFEST_MALFORMED");
+        this.fail(data.response?.code >= 400 ? "ERROR_CODE_IO_BAD_HTTP_STATUS" : "ERROR_CODE_IO_NETWORK_CONNECTION_FAILED");
       }
     });
     const tracks = (kind, list, selected) => this.emit(kind, list.map((t) => t.name ?? ""), list.map((t) => t.lang ?? ""), selected);
@@ -408,6 +424,19 @@ class Player {
     hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, text);
     hls.attachMedia(this.video);
     hls.loadSource(url);
+  }
+
+  recoverMedia() {
+    const now = performance.now(), step = mediaStep(now, this.recovered, this.swapped);
+    if (step === "fail") return this.fail("ERROR_CODE_DECODING_FAILED");
+    if (step === "swap") {
+      this.swapped = now;
+      this.hls.swapAudioCodec();
+    } else {
+      this.recovered = now;
+    }
+    this.say("recovering from a media error");
+    this.hls.recoverMediaError();
   }
 
   play() {
@@ -435,7 +464,8 @@ class Player {
   }
 
   seek(ms) {
-    if (this.failed) return;
+    // Already on its way there (a skip is asked for again when the key is let go): asking again would start over.
+    if (this.failed || (this.video.seeking && Math.abs(this.video.currentTime - ms / 1000) < 0.001)) return;
     this.soughtAt = performance.now();
     if (!this.started) this.start = ms / 1000;
     this.video.currentTime = ms / 1000;

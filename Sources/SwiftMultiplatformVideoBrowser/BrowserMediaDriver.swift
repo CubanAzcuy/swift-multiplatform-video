@@ -48,7 +48,8 @@ public final class BrowserMediaDriver: WebMediaDriver {
     private var released = false
     private var loading = false
 
-    public init() {}
+    /// The player's script is asked for at once: it then arrives while the server is still being asked about the video.
+    public init() { PlayerScript.shared.module { _ in } }
 
     private func run(_ call: @escaping (JSObject) -> Void) {
         guard !released else { return }
