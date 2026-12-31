@@ -481,8 +481,6 @@ class Player {
     this.aheads = [];
     this.endPause();
     this.aheadAt = -Infinity;
-    this.resting = new Resting();
-    this.hidePointer(false);
     this.watch();
     // What the server says it does with the picture, from its own address for the stream.
     const reasons = /[?&]transcodereasons=([^&]*)/i.exec(url)?.[1] ?? "";
