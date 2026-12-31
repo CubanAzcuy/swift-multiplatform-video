@@ -15,6 +15,7 @@
  */
 // Modified for SwiftMultiplatform: the Swift half of SwiftPlayer.kt (swift-multiplatform-player/Android), which is Media3's ExoPlayer.
 #if os(Android) // Android only
+import Dispatch
 import SwiftMultiplatformFoundation
 import SwiftMultiplatform
 import SwiftMultiplatformRuntime
@@ -44,6 +45,19 @@ public final class ExoPlayerEngine: VideoPlayerEngine {
     /// Why the last `open` was refused: Media3 still reports the old item afterwards.
     private var refused: String?
     private var trackDetails = ""
+    private var pauseLog = PlaybackPauseLog(), statsWatched = false
+    /// The Kotlin half's last `onStats`; an older one never says it.
+    private var statsText = ""
+    private static var now: Double { Double(DispatchTime.now().uptimeNanoseconds) / 1_000_000_000 }
+
+    private func stats(_ s: PlaybackSnapshot) -> PlaybackStats { ExoStats.stats(statsText, base: .of(s, pauses: pauseLog.pauses)) }
+    public func setStatsWatched(_ on: Bool) {
+        guard on != statsWatched else { return }
+        statsWatched = on
+        statsText = ""
+        snapshot.value.stats = on ? stats(snapshot.value) : nil
+        player?.call("setStats", .bool(on))
+    }
     /// Those of the cue that comes next.
     private var pictures: [SubtitleCue] = []
 
@@ -61,6 +75,9 @@ public final class ExoPlayerEngine: VideoPlayerEngine {
             s.state = refused.map { .failed($0) } ?? Media3State.state(a[0].int ?? 1, playWhenReady: a[1].bool ?? false, error: a[9].string ?? "")
             s.positionMs = Int64(a[2].int ?? 0); s.durationMs = Int64(a[3].int ?? 0); s.bufferedMs = Int64(a[4].int ?? 0)
             s.speed = Float(a[5].double ?? 1); s.videoWidth = a[6].int ?? 0; s.videoHeight = a[7].int ?? 0; s.isFullScreen = a[8].bool ?? false
+            pauseLog.follow(s.state, position: Double(s.positionMs) / 1000, ahead: max(0, Double(s.bufferedMs - s.positionMs) / 1000), now: Self.now)
+            if statsWatched { s.stats = stats(s) }
+        case "onStats": statsText = a.first?.string ?? ""; if statsWatched { s.stats = stats(s) }
         case "onTrackDetails": trackDetails = a.first?.string ?? ""
         case "onTracks": s.tracks = Media3State.tracks(a.first?.string ?? "", details: trackDetails)
         case "onCuePicture" where a.count == 2: if let b = a[0].object, let cue = picture(b, a[1].string ?? "", s) { pictures.append(cue) }
@@ -77,6 +94,7 @@ public final class ExoPlayerEngine: VideoPlayerEngine {
     public func open(_ source: MediaSource) {
         if source.preferredBackend == .mpv { refused = PlayerBackendPreference.mpvUnavailable; player?.call("pause"); snapshot.value.state = .failed(PlayerBackendPreference.mpvUnavailable); return }
         refused = nil
+        pauseLog.opened(now: Self.now); statsText = ""
         let headers = source.headers.map { "\($0.key)\t\($0.value)" }.joined(separator: "\n")
         let subtitles = source.subtitles.map { "\($0.url)\t\($0.mimeType)\t\($0.language)\t\($0.label)" }.joined(separator: "\n")
         // Nothing of the item before shows until Media3 reports.
@@ -94,6 +112,7 @@ public final class ExoPlayerEngine: VideoPlayerEngine {
     public func seek(toMs: Int64) { seek(toMs: toMs, exact: true) }
     public func seek(toMs: Int64, exact: Bool) {
         let toMs = max(toMs, 0)
+        pauseLog.sought(now: Self.now)
         player?.call(exact ? "seekTo" : "seekNear", .long(toMs))
         // Shown at once, as the other players do; the next report may be a moment away.
         if player != nil { snapshot.value.positionMs = toMs }

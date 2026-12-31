@@ -64,7 +64,7 @@ if isWeb {
         // What every platform shares, and the web's player over the `WebMediaDriver` interface. No JavaScript.
         .target(name: "SwiftMultiplatformVideo", dependencies: [core("SwiftMultiplatformRuntime"), web("SwiftMultiplatformWeb")],
                 exclude: ["AetherPlayerEngine.apple.swift", "AVPlayerEngine.apple.swift", "DeviceMedia.swift", "ExoPlayerEngine.android.swift",
-                          "MpvEngine.swift", "MpvLibrary.swift", "MpvSession.swift", "PlayerControls.swift", "PlayerIcons.swift",
+                          "MpvEngine.swift", "MpvLibrary.swift", "MpvSession.swift", "PlaybackStatsLogic.swift", "PlayerControls.swift", "PlayerIcons.swift",
                           "PlayerParts.apple.swift", "PlayerParts.material.swift", "Subtitles.swift", "VideoSurface.android.swift",
                           "VideoSurface.apple.swift", "VideoSurface.linux.swift"]),
         .target(name: "SwiftMultiplatformVideoBrowser", dependencies: ["SwiftMultiplatformVideo", core("SwiftMultiplatformRuntime"),

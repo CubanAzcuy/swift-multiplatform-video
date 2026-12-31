@@ -40,6 +40,8 @@ public final class AetherPlayerEngine: ApplePlayer {
     /// Where the commands that go back are switched off.
     private var refused: MPRemoteCommandCenter?, refusesSoon = false
     private var bitmaps: [Int: SubtitleBitmap] = [:], bitmapsMade = 0
+    private var pauseLog = PlaybackPauseLog(), statsWatched = false, statsTick: Timer?
+    private static var now: Double { ProcessInfo.processInfo.systemUptime }
 
     /// `backgroundPlayback` needs `UIBackgroundModes: [audio]` in the app's Info.plist, and so does picture in picture.
     public init(options: PlayerOptions = PlayerOptions()) {
@@ -48,9 +50,10 @@ public final class AetherPlayerEngine: ApplePlayer {
         MainActor.assumeIsolated { make() }
     }
     deinit {
-        let engine = engine, view = view, loading = loading, refused = refused
+        let engine = engine, view = view, loading = loading, refused = refused, statsTick = statsTick
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
+                statsTick?.invalidate()
                 loading?.cancel()
                 if let view { engine?.unbind(view: view) }
                 engine?.stop()
@@ -146,7 +149,30 @@ public final class AetherPlayerEngine: ApplePlayer {
         s.cues = cues(at: engine.clock.sourceTime)
         s.speed = speed
         s.isPictureInPicture = picture?.controller.isPictureInPictureActive ?? false
+        pauseLog.follow(s.state, position: Double(s.positionMs) / 1000, ahead: max(0, Double(s.bufferedMs - s.positionMs) / 1000), now: Self.now)
+        s.stats = statsWatched ? stats(s, engine) : nil
         if s != snapshot.value { snapshot.value = s }
+    }
+
+    /// The engine samples these once a second whether anyone reads them or not.
+    @MainActor private func stats(_ s: PlaybackSnapshot, _ engine: AetherEngine) -> PlaybackStats {
+        let telemetry = engine.liveTelemetry
+        let audio = engine.audioTracks.first { $0.id == engine.activeAudioTrackIndex }
+        let reading = AetherReading(decoderLabel: engine.activeVideoDecoder, videoCodec: engine.sourceVideoCodecName, audioCodec: audio?.codec,
+                                    frameRate: engine.sourceVideoFrameRate, sourceBitrate: engine.sourceVideoBitrate,
+                                    averageMbps: telemetry?.averageBitrateMbps, throughputMbps: telemetry?.networkThroughputMbps,
+                                    droppedFrames: telemetry?.droppedFrameCount)
+        return reading.stats(base: .of(s, pauses: pauseLog.pauses))
+    }
+    /// The engine's own samples arrive beside what `watching` hears, so while someone watches they are read once a second.
+    public func setStatsWatched(_ on: Bool) {
+        MainActor.assumeIsolated {
+            guard on != statsWatched else { return }
+            statsWatched = on
+            statsTick?.invalidate(); statsTick = nil
+            if on { statsTick = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.changed() } }
+            if on { update() } else { snapshot.value.stats = nil }
+        }
     }
 
     /// The engine keeps the cues around the playhead; these are the ones to show now.
@@ -190,6 +216,7 @@ public final class AetherPlayerEngine: ApplePlayer {
         guard let engine else { return }
         self.source = source; reselects = nil
         loading?.cancel(); loading = nil
+        pauseLog.opened(now: Self.now)
         failure = nil; pendingSeek = nil; wantsPlay = true; bitmaps = [:]
         var s = PlaybackSnapshot(); s.speed = speed; s.isMuted = snapshot.value.isMuted; s.volume = snapshot.value.volume; s.isFullScreen = snapshot.value.isFullScreen; s.state = .buffering
         @MainActor func fail(_ message: String) { engine.stop(); failure = message; s.state = .failed(message); snapshot.value = s }
@@ -259,6 +286,7 @@ public final class AetherPlayerEngine: ApplePlayer {
         MainActor.assumeIsolated {
             guard let engine, failure == nil else { return }
             let toMs = max(toMs, 0), at = Double(toMs) / 1000
+            pauseLog.sought(now: Self.now)
             if loading != nil { pendingSeek = at } else if engine.state == .ended { startOver(at: at) } else { Task { @MainActor in await engine.seek(to: at, exact: exact) } }
             snapshot.value.positionMs = toMs
         }

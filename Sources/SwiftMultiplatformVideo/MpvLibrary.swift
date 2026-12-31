@@ -44,6 +44,9 @@ private let formats: [String: mpv_format] = [
     "pause": MPV_FORMAT_FLAG, "eof-reached": MPV_FORMAT_FLAG, "paused-for-cache": MPV_FORMAT_FLAG, "mute": MPV_FORMAT_FLAG,
     "time-pos": MPV_FORMAT_DOUBLE, "duration": MPV_FORMAT_DOUBLE, "demuxer-cache-time": MPV_FORMAT_DOUBLE, "speed": MPV_FORMAT_DOUBLE,
     "dwidth": MPV_FORMAT_INT64, "dheight": MPV_FORMAT_INT64, "sub-text": MPV_FORMAT_STRING, "track-list": MPV_FORMAT_NODE,
+    "demuxer-cache-duration": MPV_FORMAT_DOUBLE, "cache-speed": MPV_FORMAT_INT64, "frame-drop-count": MPV_FORMAT_INT64,
+    "decoder-frame-drop-count": MPV_FORMAT_INT64, "video-format": MPV_FORMAT_STRING, "audio-codec-name": MPV_FORMAT_STRING,
+    "hwdec-current": MPV_FORMAT_STRING, "estimated-vf-fps": MPV_FORMAT_DOUBLE,
 ]
 
 /// One mpv instance and its two threads. The threads hold it; `shutdown` ends them and then mpv.
@@ -60,7 +63,7 @@ final class MpvLibrary: MpvClient, @unchecked Sendable {
     private let wake = DispatchSemaphore(value: 0), rendererDone = DispatchSemaphore(value: 0)
 
     // Under `lock`.
-    private var quit = false, generation: UInt64 = 0
+    private var quit = false, statsWatched = false, generation: UInt64 = 0
     private var surface = (width: 0, height: 0), video = (width: 0, height: 0)
     private var latest: VideoFrame?, redraw = false, framePosted = false
     // The main thread's.
@@ -110,10 +113,20 @@ final class MpvLibrary: MpvClient, @unchecked Sendable {
         _ = c.withUnsafeMutableBufferPointer { mpv_command_async(handle, reply, $0.baseAddress) }
     }
     func observe() {
-        for (i, name) in MpvSession.observed.enumerated() {
-            mpv_unobserve_property(handle, UInt64(i + 1))
-            mpv_observe_property(handle, UInt64(i + 1), name, formats[name]!)
-        }
+        for (i, name) in MpvSession.observed.enumerated() { observe(name, number: UInt64(i + 1)) }
+        if lock({ statsWatched }) { observeStats() }
+    }
+    func watchStats(_ on: Bool) {
+        lock { statsWatched = on }
+        if on { observeStats() } else { for i in MpvStatsReading.properties.indices { mpv_unobserve_property(handle, Self.statsNumber + UInt64(i)) } }
+    }
+    private static let statsNumber: UInt64 = 101
+    private func observeStats() {
+        for (i, name) in MpvStatsReading.properties.enumerated() { observe(name, number: Self.statsNumber + UInt64(i)) }
+    }
+    private func observe(_ name: String, number: UInt64) {
+        mpv_unobserve_property(handle, number)
+        mpv_observe_property(handle, number, name, formats[name]!)
     }
     /// `asset:` and a name is a file in the app's assets folder, found as the core finds it (ComposeLinux.assets): what a
     /// package's launcher says in COMPOSE_ASSETS, else `assets` where the program was started.

@@ -20,6 +20,8 @@ import SwiftMultiplatformRuntime
 @testable import SwiftMultiplatformVideo
 
 private final class FakeMpv: MpvClient {
+    func watchStats(_ on: Bool) { statsAsked.append(on) }
+    var statsAsked: [Bool] = []
     var commands: [[String]] = [], replies: [UInt64] = [], observes = 0, shutdowns = 0
     func command(_ args: [String], reply: UInt64) { commands.append(args); replies.append(reply) }
     func observe() { observes += 1 }

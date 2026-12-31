@@ -177,7 +177,7 @@ export function mediaStep(now, recovered, swapped) {
 
 // What a pause waited for: with data loaded it is the decoder, else whoever the segments came slowly from.
 export function waitedFor(ahead, samples) {
-  return ahead >= 1 ? "decoder" : blame(samples);
+  return ahead >= 1 ? "decoder" : samples.length ? blame(samples) : "data";
 }
 
 // Bits a second while segments were arriving (the wait for their first byte aside); -1 while unknown.
@@ -202,7 +202,10 @@ class Player {
     // The pauses for want of data, of every stream of this player, and the last few readings of what was loaded ahead.
     this.pauses = [];
     this.aheads = [];
+    this.aheadAt = -Infinity;
     this.speed = 1;
+    // Stats are measured only while someone reads them.
+    this.watched = false;
     this.watching = 0;
     this.host = null;
     this.observer = null;
@@ -273,6 +276,13 @@ class Player {
       this.unstuck = true;
       this.unstick();
     }
+    // A reading a second of what is loaded ahead, from the element's own events: a pause says what there was before it.
+    const now = performance.now();
+    if (now - this.aheadAt >= 1000) {
+      this.aheadAt = now;
+      this.aheads.push(this.ahead());
+      if (this.aheads.length > 6) this.aheads.shift();
+    }
     // Waiting: not begun, seeking or run dry. Not while a click is wanted.
     this.spin(this.wanted && !v.ended && (!this.started || v.seeking || (v.readyState < 3 && !v.paused)));
     const position = !this.started && v.currentTime === 0 ? this.start : v.currentTime;
@@ -338,13 +348,22 @@ class Player {
   measure() {
     if (!this.source || this.failed) return;
     const v = this.video, quality = v.getVideoPlaybackQuality?.(), level = this.hls?.levels?.[0], last = this.samples.at(-1);
-    this.aheads.push(this.ahead());
-    if (this.aheads.length > 6) this.aheads.shift();
     this.emit("stats", v.videoWidth, v.videoHeight, level?.bitrate ?? 0, speedOf(this.samples),
-      quality?.totalVideoFrames ?? 0, quality?.droppedVideoFrames ?? 0, this.ahead(),
+      quality?.totalVideoFrames ?? -1, quality?.droppedVideoFrames ?? -1, this.ahead(),
       level?.videoCodec ?? "", level?.audioCodec ?? "", last ? Math.round(last[2]) : -1, last ? Math.round(last[1] - last[2]) : -1,
       arrivalOf(this.samples), this.hls ? this.source.open : -1, this.loadingMs ?? -1, this.firstPictureMs ?? -1,
       globalThis.devicePixelRatio ?? 1, this.pauses.flatMap((p) => [p.at, p.ms, p.before, p.for]));
+  }
+
+  setStats(on) {
+    this.watched = on;
+    this.watch();
+    if (on) this.measure();
+  }
+
+  watch() {
+    clearInterval(this.watching);
+    this.watching = this.watched && this.source ? setInterval(() => this.measure(), 1000) : 0;
   }
 
   // One line for whoever looks into a stutter: no address, no token.
@@ -396,7 +415,8 @@ class Player {
     this.loadingMs = this.firstPictureMs = undefined;
     this.aheads = [];
     this.endPause();
-    this.watching = setInterval(() => this.measure(), 1000);
+    this.aheadAt = -Infinity;
+    this.watch();
     // What the server says it does with the picture, from its own address for the stream.
     const reasons = /[?&]transcodereasons=([^&]*)/i.exec(url)?.[1] ?? "";
     this.how = !isHls ? "direct" : /allowvideostreamcopy=false/i.test(url) || /video|bitrate/i.test(reasons) ? "converted" : "copied";

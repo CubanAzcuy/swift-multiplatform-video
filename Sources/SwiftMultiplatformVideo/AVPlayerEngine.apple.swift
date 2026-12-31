@@ -37,6 +37,9 @@ public final class AVPlayerEngine: ApplePlayer {
     private var session: MPNowPlayingSession?, commands: [(MPRemoteCommand, Any)] = []
     private var picture: PictureInPicture?
     private var resumesAfterInterruption = false, released = false
+    private var pauseLog = PlaybackPauseLog(), statsWatched = false, statsTimer: Timer?, statsReadAt = 0.0
+    private var reading = AccessLogReading(), formatsOf: ObjectIdentifier?
+    private static var now: Double { ProcessInfo.processInfo.systemUptime }
     /// What was last asked for, by the app or the system's own buttons: at an interruption the system has paused already.
     private var wantsPlay = false
     /// The engines that have the audio session active; the last one gives it back.
@@ -59,6 +62,10 @@ public final class AVPlayerEngine: ApplePlayer {
                 guard let self, (n.object as? AVPlayerItem) === self.player.currentItem else { return }
                 if self.options.loops { self.player.seek(to: .zero); self.player.rate = self.speed; return }
                 self.ended = true; self.update()
+            },
+            center.addObserver(forName: .AVPlayerItemPlaybackStalled, object: nil, queue: .main) { [weak self] n in
+                guard let self, (n.object as? AVPlayerItem) === self.player.currentItem else { return }
+                self.update()
             },
             center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in self?.interrupted(n) },
             // Picture in picture's buttons set the rate without coming through `play` and `pause`.
@@ -135,7 +142,61 @@ public final class AVPlayerEngine: ApplePlayer {
         } else { s.state = failure.map { .failed($0) } ?? .idle; s.tracks = [] }
         s.speed = speed
         s.isPictureInPicture = picture?.controller.isPictureInPictureActive ?? false
+        pauseLog.follow(s.state, position: Double(s.positionMs) / 1000, ahead: loadedAhead(s), now: Self.now)
+        s.stats = statsWatched ? stats(s) : nil
         if s != snapshot.value { snapshot.value = s }
+    }
+    /// The loaded range the picture is in: `bufferedMs` can be of one far ahead.
+    private func loadedAhead(_ s: PlaybackSnapshot) -> Double {
+        let at = player.currentTime().seconds
+        for range in player.currentItem?.loadedTimeRanges ?? [] {
+            let range = range.timeRangeValue
+            if range.start.seconds <= at + 0.5 && range.end.seconds >= at { return max(0, range.end.seconds - at) }
+        }
+        return 0
+    }
+
+    // MARK: Stats
+
+    private func stats(_ s: PlaybackSnapshot) -> PlaybackStats {
+        // The logs are read once a second, however often the state is.
+        if Self.now - statsReadAt >= 1 { statsReadAt = Self.now; readLogs() }
+        var base = PlaybackStats.of(s, pauses: pauseLog.pauses)
+        base.loadedSeconds = loadedAhead(s)
+        return reading.stats(base: base)
+    }
+    private func readLogs() {
+        guard let item = player.currentItem else { reading = AccessLogReading(); return }
+        let events = item.accessLog()?.events ?? []
+        reading.observedBitrate = events.last?.observedBitrate
+        reading.indicatedBitrate = events.last?.indicatedBitrate
+        reading.droppedFrames = events.map(\.numberOfDroppedVideoFrames)
+        // How many, never what: an entry names the address.
+        reading.errors = item.errorLog()?.events.count
+        reading.keepsUp = item.isPlaybackLikelyToKeepUp
+        if formatsOf != ObjectIdentifier(item), item.status == .readyToPlay { readFormats(item) }
+    }
+    private func readFormats(_ item: AVPlayerItem) {
+        formatsOf = ObjectIdentifier(item)
+        let tracks = item.tracks.compactMap(\.assetTrack)
+        Task { @MainActor [weak self] in
+            for track in tracks {
+                guard let format = try? await track.load(.formatDescriptions).first else { continue }
+                guard let self, self.player.currentItem === item else { return }
+                let code = CMFormatDescriptionGetMediaSubType(format)
+                if track.mediaType == .video { self.reading.videoFormat = code } else if track.mediaType == .audio { self.reading.audioFormat = code }
+            }
+        }
+    }
+    public func setStatsWatched(_ on: Bool) {
+        guard on != statsWatched, !released else { return }
+        statsWatched = on
+        statsTimer?.invalidate(); statsTimer = nil
+        statsReadAt = 0
+        // The player's own clock stands while it is paused, and the buffer still grows then.
+        if on { statsTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.update() } }
+        else { reading = AccessLogReading(); formatsOf = nil }
+        if on { update() } else { snapshot.value.stats = nil }
     }
     private func tracks(_ item: AVPlayerItem) -> [MediaTrack] {
         [TrackKind.audio, .subtitle].flatMap { kind -> [MediaTrack] in
@@ -164,6 +225,7 @@ public final class AVPlayerEngine: ApplePlayer {
         if source.preferredBackend == .mpv { failure = PlayerBackendPreference.mpvUnavailable; player.replaceCurrentItem(with: nil); update(); return }
         guard let url = mediaURL(source.url) else { failure = "No such address: \(source.url)"; player.replaceCurrentItem(with: nil); update(); return }
         ended = false; groups = [:]
+        pauseLog.opened(now: Self.now); reading = AccessLogReading(); formatsOf = nil; statsReadAt = 0
         let asset = AVURLAsset(url: url, options: source.headers.isEmpty ? nil : [headerFieldsKey: source.headers])
         let item = AVPlayerItem(asset: asset)
         if !source.title.isEmpty {
@@ -192,6 +254,7 @@ public final class AVPlayerEngine: ApplePlayer {
     public func seek(toMs: Int64, exact: Bool) {
         let toMs = max(toMs, 0)
         ended = false
+        pauseLog.sought(now: Self.now)
         player.seek(to: CMTime(value: toMs, timescale: 1000), toleranceBefore: exact ? .zero : .positiveInfinity, toleranceAfter: exact ? .zero : .positiveInfinity)
         snapshot.value.positionMs = toMs
     }
@@ -239,6 +302,7 @@ public final class AVPlayerEngine: ApplePlayer {
     public func release() {
         guard !released else { return }
         released = true
+        statsTimer?.invalidate(); statsTimer = nil
         picture?.controller.stopPictureInPicture(); picture = nil
         for (command, target) in commands { command.removeTarget(target) }
         commands = []; session = nil

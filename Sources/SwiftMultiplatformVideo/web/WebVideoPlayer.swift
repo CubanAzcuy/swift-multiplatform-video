@@ -103,6 +103,12 @@ public final class WebVideoPlayer: VideoPlayerEngine {
         driver.setVolume(snapshot.value.volume)
     }
 
+    public func setStatsWatched(_ on: Bool) {
+        guard !released else { return }
+        driver.setStatsWatched(on)
+        if !on { snapshot.value.stats = nil }
+    }
+
     public func setSessionGoesBack(_ on: Bool) {
         goesBack = on
         if options.mediaSession && !released { driver.setSession(title: title, goesBack: on) }

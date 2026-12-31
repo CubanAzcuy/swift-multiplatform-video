@@ -37,8 +37,9 @@ public struct VideoFrame: Sendable {
 /// What the engine asks of mpv. None of it may wait for mpv.
 protocol MpvClient: AnyObject {
     func command(_ args: [String], reply: UInt64)
-    /// Registers for `MpvSession.observed` again.
+    /// Registers for `MpvSession.observed` again, and for `MpvStatsReading.properties` while those are watched.
     func observe()
+    func watchStats(_ on: Bool)
     func file(_ address: String) -> String
     func setSurface(_ width: Int, _ height: Int)
     func frame() -> VideoFrame?
@@ -102,6 +103,7 @@ public final class MpvEngine: VideoPlayerEngine {
     public let frames = mutableStateOf(0)
     private let link: MpvLink
     private(set) var client: (any MpvClient)?
+    private var pauseLog = PlaybackPauseLog(), statsWatched = false
 
     init(options: PlayerOptions, post: @escaping (@escaping @Sendable () -> Void) -> Void = { DispatchQueue.main.async(execute: $0) },
          client make: (MpvLink, [String: String]) -> (any MpvClient)?, mpvOptions: [String: String] = [:]) {
@@ -114,17 +116,29 @@ public final class MpvEngine: VideoPlayerEngine {
         guard client != nil else { snapshot.value.state = .failed("libmpv could not be started."); return }
         link.changed = { [weak self] session in
             guard let self, self.client != nil else { return }
-            let s = session.apply(to: self.snapshot.value)
+            var s = session.apply(to: self.snapshot.value)
+            self.pauseLog.follow(s.state, position: Double(s.positionMs) / 1000, ahead: max(0, Double(s.bufferedMs - s.positionMs) / 1000), now: Self.now)
+            s.stats = self.statsWatched ? session.reading.stats(base: .of(s, pauses: self.pauseLog.pauses)) : nil
             if s != self.snapshot.value { self.snapshot.value = s }
         }
     }
     deinit { client?.shutdown() }
+
+    private static var now: Double { Double(DispatchTime.now().uptimeNanoseconds) / 1_000_000_000 }
+    public func setStatsWatched(_ on: Bool) {
+        guard on != statsWatched else { return }
+        statsWatched = on
+        client?.watchStats(on)
+        // What is known already shows at once; mpv's own values follow.
+        snapshot.value.stats = on ? link.current.reading.stats(base: .of(snapshot.value, pauses: pauseLog.pauses)) : nil
+    }
 
     public func open(_ source: MediaSource) {
         guard client != nil else { return }
         var s = PlaybackSnapshot()
         s.speed = snapshot.value.speed; s.isMuted = snapshot.value.isMuted; s.volume = snapshot.value.volume; s.isFullScreen = snapshot.value.isFullScreen; s.state = .buffering
         snapshot.value = s
+        pauseLog.opened(now: Self.now)
         link.open(source)
     }
     public func play() {
@@ -136,6 +150,7 @@ public final class MpvEngine: VideoPlayerEngine {
     public func seek(toMs: Int64) { seek(toMs: toMs, exact: true) }
     public func seek(toMs: Int64, exact: Bool) {
         guard client != nil, link.current.generation > 0 else { return }
+        pauseLog.sought(now: Self.now)
         link.seek(toMs: max(0, toMs), exact: exact)
         snapshot.value.positionMs = max(0, toMs)
     }

@@ -115,7 +115,7 @@ public struct PlaybackSnapshot: Equatable, Sendable {
     public var needsTap = false
     /// A web page only: what has gone wrong with how the stream plays, said once for each source.
     public var trouble: PlaybackTrouble?
-    /// A web page only, about once a second.
+    /// While `setStatsWatched` is on, about once a second.
     public var stats: PlaybackStats?
     public init() {}
     /// True while it plays or waits for data to go on playing: what a play/pause button shows.
@@ -133,9 +133,17 @@ public struct PlaybackStats: Equatable, Sendable {
     public var bitrate = 0
     /// How fast it arrives against how fast it plays; 0 while unknown.
     public var speed = 0.0
-    public var frames = 0, droppedFrames = 0
-    public var loadedSeconds = 0.0
-    /// The rest are nil where they aren't known.
+    /// Everything from here on is nil where the player doesn't tell it.
+    public var frames, droppedFrames: Int?
+    /// Loaded ahead of the picture.
+    public var loadedSeconds: Double?
+    /// "hardware", "software", a decoder's name, or the name and which of the two.
+    public var decoder: String?
+    public var framesPerSecond: Double?
+    /// Loads that failed.
+    public var loadErrors: Int?
+    /// AVPlayer's own guess that it will go on without stopping.
+    public var keepsUp: Bool?
     public var videoCodec, audioCodec: String?
     /// The last segment: how long for its first byte, and then for the rest.
     public var waitMs, loadMs: Int?
@@ -164,7 +172,8 @@ public struct PlaybackPause: Equatable, Sendable {
     }
 }
 
-public enum PlaybackWait: String, Sendable { case server, network, decoder }
+/// `data`: the next part hadn't arrived, and the player can't tell whether the server or the network was slow.
+public enum PlaybackWait: String, Sendable { case server, network, decoder, data }
 
 public enum VideoContentMode: Int, Sendable { case fit, fill, stretch }
 
@@ -189,6 +198,9 @@ public protocol VideoPlayerEngine: AnyObject {
     func setVolume(_ volume: Float)
     /// `PlayerOptions.sessionGoesBack`, changed while it plays.
     func setSessionGoesBack(_ on: Bool)
+    /// Whether anyone reads `snapshot.stats`. Off (as it starts) nothing is polled and `stats` stays nil; the pauses are still noted
+    /// from what the player reports anyway.
+    func setStatsWatched(_ on: Bool)
     /// `id` nil: no subtitles, or the player's own choice for audio and video.
     func selectTrack(_ kind: TrackKind, id: String?)
     var supportsPictureInPicture: Bool { get }
@@ -204,6 +216,7 @@ public extension VideoPlayerEngine {
     func seek(toMs: Int64, exact: Bool) { seek(toMs: toMs) }
     func setVolume(_ volume: Float) {}
     func setSessionGoesBack(_ on: Bool) {}
+    func setStatsWatched(_ on: Bool) {}
     func setFullScreen(_ on: Bool) { var s = snapshot.value; s.isFullScreen = on; snapshot.value = s }
     func togglePlayPause() { if snapshot.value.isPlayingOrBuffering { pause() } else { play() } }
     /// Forwards or back, kept inside the video.

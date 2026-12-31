@@ -74,6 +74,8 @@ public protocol WebMediaDriver: AnyObject {
     func setSpeed(_ speed: Float)
     func setMuted(_ muted: Bool)
     func setVolume(_ volume: Float)
+    /// Whether `stats` events are wanted.
+    func setStatsWatched(_ on: Bool)
     /// The stream's own tracks, by their place in the last event.
     func selectAudio(_ index: Int)
     func selectSubtitle(_ index: Int?)

@@ -59,6 +59,8 @@ struct MpvSession {
     static let observed = ["pause", "eof-reached", "paused-for-cache", "mute", "time-pos", "duration", "demuxer-cache-time", "speed",
                            "dwidth", "dheight", "sub-text", "track-list"]
 
+    private(set) var reading = MpvStatsReading()
+
     private(set) var generation: UInt64 = 0
     private var wanted: Int64?, started: Int64?, fileRead: Int64?
     private var handedOver = false
@@ -139,7 +141,9 @@ struct MpvSession {
         guard isCurrent else { return [] }
         var flag: Bool { value == .flag(true) }
         var number: Double? { if case .number(let n) = value { return n }; return nil }
-        var integer: Int { if case .int(let i) = value { return i }; return 0 }
+        var whole: Int? { if case .int(let i) = value { return i }; return nil }
+        var integer: Int { whole ?? 0 }
+        var string: String? { if case .string(let s) = value { return s }; return nil }
         var extra: [MpvAction] = []
         switch name {
         case "pause": paused = flag
@@ -158,6 +162,14 @@ struct MpvSession {
         case "speed": if let number { speed = Float(number) }
         case "dwidth": width = integer
         case "dheight": height = integer
+        case "demuxer-cache-duration": reading.cacheSeconds = number
+        case "cache-speed": reading.bytesPerSecond = whole.map(Double.init)
+        case "frame-drop-count": reading.droppedFrames = whole
+        case "decoder-frame-drop-count": reading.decoderDroppedFrames = whole
+        case "video-format": reading.videoCodec = string
+        case "audio-codec-name": reading.audioCodec = string
+        case "hwdec-current": reading.hardwareDecoder = string
+        case "estimated-vf-fps": reading.framesPerSecond = number
         case "sub-text": if case .string(let s) = value { text = s } else { text = "" }
         case "track-list":
             if case .tracks(let t) = value { tracks = t } else { tracks = [] }

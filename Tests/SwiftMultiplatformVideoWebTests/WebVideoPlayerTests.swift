@@ -15,6 +15,7 @@ private final class FakeDriver: WebMediaDriver {
     func setSpeed(_ speed: Float) { calls.append("speed \(speed)") }
     func setMuted(_ muted: Bool) { calls.append("muted \(muted)") }
     func setVolume(_ volume: Float) { calls.append("volume \(volume)") }
+    func setStatsWatched(_ on: Bool) { calls.append("stats \(on)") }
     func selectAudio(_ index: Int) { calls.append("audio \(index)") }
     func selectSubtitle(_ index: Int?) { calls.append("text \(index.map { String($0) } ?? "off")") }
     func fetchText(_ url: String, headers: [String: String], done: @escaping (String?) -> Void) { texts.append((url, headers, done)); calls.append("fetch") }

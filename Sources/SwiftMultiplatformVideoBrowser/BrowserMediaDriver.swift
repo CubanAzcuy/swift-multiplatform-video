@@ -107,10 +107,10 @@ public final class BrowserMediaDriver: WebMediaDriver {
             stats.height = wholeNumber(number(2))
             stats.bitrate = wholeNumber(number(3))
             stats.speed = number(4)
-            stats.frames = wholeNumber(number(5))
-            stats.droppedFrames = wholeNumber(number(6))
             stats.loadedSeconds = number(7)
             func known(_ i: Int) -> Int? { number(i) >= 0 && a.indices.contains(i) ? wholeNumber(number(i)) : nil }
+            stats.frames = known(5)
+            stats.droppedFrames = known(6)
             stats.videoCodec = text(8).isEmpty ? nil : text(8)
             stats.audioCodec = text(9).isEmpty ? nil : text(9)
             stats.waitMs = known(10)
@@ -150,7 +150,7 @@ public final class BrowserMediaDriver: WebMediaDriver {
             let length = array[i + 1].number ?? -1
             return PlaybackPause(atSeconds: array[i].number ?? 0, lengthMs: length < 0 ? nil : wholeNumber(length),
                                  aheadBeforeSeconds: array[i + 2].number ?? 0,
-                                 waitedFor: PlaybackWait(rawValue: array[i + 3].string ?? "") ?? .network)
+                                 waitedFor: PlaybackWait(rawValue: array[i + 3].string ?? "") ?? .data)
         }
     }
 
@@ -170,6 +170,7 @@ public final class BrowserMediaDriver: WebMediaDriver {
     public func setSpeed(_ speed: Float) { call("setSpeed", [Double(speed)]) }
     public func setMuted(_ muted: Bool) { call("setMuted", [muted]) }
     public func setVolume(_ volume: Float) { call("setVolume", [Double(volume)]) }
+    public func setStatsWatched(_ on: Bool) { call("setStats", [on]) }
     public func selectAudio(_ index: Int) { call("selectAudio", [index]) }
     public func selectSubtitle(_ index: Int?) { call("selectSubtitle", [index ?? -1]) }
 

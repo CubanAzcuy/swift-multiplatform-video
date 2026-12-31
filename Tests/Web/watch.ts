@@ -64,7 +64,7 @@ Deno.test("a media error is recovered from twice before it is given up on", () =
 Deno.test("what a pause waited for, and how fast segments arrive", () => {
   equal(waitedFor(3, []), "decoder");
   equal(waitedFor(0, [[4, 5000, 4500]]), "server");
-  equal(waitedFor(0, []), "network");
+  equal(waitedFor(0, []), "data");
   equal(arrivalOf([[6, 1100, 100, 10_000_000]]), 80_000_000);
   equal(arrivalOf([]), -1);
 });
