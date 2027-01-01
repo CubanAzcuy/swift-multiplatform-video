@@ -24,6 +24,9 @@ let package = Package(
     targets: [
         .target(name: "SwiftMultiplatformVideo", dependencies: [
             core("SwiftMultiplatform"), core("SwiftMultiplatformRuntime"),
+            // Its controls: Material 3's on Android and Linux, Cupertino's on Apple.
+            .product(name: "SwiftMultiplatformMaterial3", package: "swift-multiplatform", condition: .when(platforms: [.android, .linux])),
+            .product(name: "SwiftMultiplatformCupertino", package: "swift-multiplatform", condition: .when(platforms: [.iOS, .tvOS, .macOS, .macCatalyst, .visionOS])),
             // For its Kotlin half with Media3, which both players use.
             .product(name: "SwiftMultiplatformPlayer", package: "swift-multiplatform-player", condition: .when(platforms: [.android])),
         ]),

@@ -22,6 +22,11 @@ import SwiftMultiplatformFoundation
 #endif
 import SwiftMultiplatform
 import SwiftMultiplatformRuntime
+#if canImport(UIKit)
+import SwiftMultiplatformCupertino
+#else
+import SwiftMultiplatformMaterial3
+#endif
 
 /// The subtitles that are text. Place it at the bottom of the video.
 public func SubtitleOverlay(engine: any VideoPlayerEngine, modifier: Modifier = .empty, file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {

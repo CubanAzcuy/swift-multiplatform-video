@@ -18,6 +18,7 @@
 import SwiftMultiplatformFoundation
 import SwiftMultiplatform
 import SwiftMultiplatformRuntime
+import SwiftMultiplatformMaterial3
 
 func PlayerButton(_ symbol: PlayerSymbol, _ label: String, size: CGFloat = 24, modifier: Modifier = .empty,
                      file: StaticString = #fileID, line: UInt = #line, column: UInt = #column, action: @escaping () -> Void) {

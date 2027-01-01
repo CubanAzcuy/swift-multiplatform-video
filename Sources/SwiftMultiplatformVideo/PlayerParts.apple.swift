@@ -3,6 +3,7 @@
 import UIKit
 import SwiftMultiplatform
 import SwiftMultiplatformRuntime
+import SwiftMultiplatformCupertino
 
 private func symbolName(_ s: PlayerSymbol) -> String {
     switch s {

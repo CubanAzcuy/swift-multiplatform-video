@@ -23,6 +23,11 @@ import UIKit
 #endif
 import SwiftMultiplatform
 import SwiftMultiplatformRuntime
+#if canImport(UIKit)
+import SwiftMultiplatformCupertino
+#else
+import SwiftMultiplatformMaterial3
+#endif
 
 enum PlayerMenu: Int { case none, speed, audio, subtitles }
 let playerSpeeds: [Float] = [0.5, 0.75, 1, 1.25, 1.5, 2]
