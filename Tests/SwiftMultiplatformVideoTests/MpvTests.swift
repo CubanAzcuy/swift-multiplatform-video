@@ -17,6 +17,7 @@
 // tracks, subtitles, errors and many opens.
 #if os(Linux)
 import Foundation
+import Glibc
 import XCTest
 import SwiftMultiplatformRuntime
 import SwiftMultiplatform
@@ -183,7 +184,10 @@ final class MpvTests: XCTestCase {
         playing(e, MediaSource(media("clip.mp4")))
     }
 
+    /// After handing freed memory back: glibc keeps it in one arena per thread that used it, and a machine with more cores
+    /// has more of them, which grows the count without any leak.
     private func residentMegabytes() -> Double {
+        malloc_trim(0)
         let status = (try? String(contentsOfFile: "/proc/self/status", encoding: .utf8)) ?? ""
         let line = status.split(separator: "\n").first { $0.hasPrefix("VmRSS") } ?? ""
         return Double(line.split(separator: " ").dropFirst().first ?? "0")! / 1024
