@@ -700,7 +700,8 @@ class Player {
   }
 
   step(next) {
-    if (this.next !== next || next.playing) return;
+    if (this.next !== next) return;
+    if (next.playing) return next.moving ? this.catchUp(next) : undefined;
     const old = this.video, v = next.video, now = performance.now();
     if (old.ended || (Number.isFinite(old.duration) && next.start > old.duration - 1)) return this.giveUp();
     const ready = this.nextIsReady(next);
@@ -720,25 +721,33 @@ class Player {
     }
   }
 
-  // Muted, both play for the moment it takes the new one to move; only then is it shown.
+  // Muted, both play for the moment it takes the new one to move and to catch up; only then is it shown.
   startNext(next) {
     next.playing = true;
     const v = next.video;
     v.defaultPlaybackRate = this.speed;
     v.playbackRate = this.speed;
-    const late = setTimeout(() => this.next === next && this.giveUp(), 3000);
-    v.addEventListener("playing", () => {
-      clearTimeout(late);
-      if (this.next !== next) return;
-      // Paused or moved in the meantime: it waits again.
-      if (this.video.paused || this.video.seeking || !this.wanted) {
-        v.pause();
-        next.playing = false;
-        return;
-      }
-      this.swap(next);
-    }, { once: true, signal: next.listening.signal });
+    next.late = setTimeout(() => this.next === next && this.giveUp(), 3000);
+    v.addEventListener("playing", () => (next.moving = true), { once: true, signal: next.listening.signal });
     v.play()?.catch(() => this.next === next && this.giveUp());
+  }
+
+  // Starting took a moment in which the picture went on: out of sight, the new one makes that up at twice the speed, so that
+  // nothing is seen twice.
+  catchUp(next) {
+    const old = this.video, v = next.video;
+    // Paused or moved in the meantime: it waits again.
+    if (old.paused || old.seeking || !this.wanted) {
+      clearTimeout(next.late);
+      v.pause();
+      next.playing = next.moving = false;
+      return;
+    }
+    if (v.currentTime <= next.start + 0.02) return;
+    const behind = old.currentTime - v.currentTime > 0.05;
+    const rate = behind ? this.speed * 2 : this.speed;
+    if (v.playbackRate !== rate) v.playbackRate = rate;
+    if (!behind) this.swap(next);
   }
 
   swap(next) {
@@ -750,6 +759,7 @@ class Player {
     if (video.paused) return this.giveUp();
     this.next = null;
     clearInterval(next.timer);
+    clearTimeout(next.late);
     next.listening.abort();
     this.unwatchCues();
     this.endPause();
@@ -813,6 +823,7 @@ class Player {
     if (!next) return;
     this.next = null;
     clearInterval(next.timer);
+    clearTimeout(next.late);
     next.listening.abort();
     next.hls?.destroy();
     next.video.pause();
