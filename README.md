@@ -17,8 +17,15 @@ import SwiftMultiplatformVideo
 @Composable
 func Trailer(url: String) {
     let player = rememberVideoPlayer()
-    LaunchedEffect(url) { _ in player.open(MediaSource(url)) }
-    VideoPlayer(engine: player, modifier: Modifier.empty.fillMaxWidth().aspectRatio(16 / 9))
+    LaunchedEffect(url) { _ in
+        player.open(MediaSource(url))
+    }
+    VideoPlayer(
+        engine: player,
+        modifier: Modifier.empty
+            .fillMaxWidth()
+            .aspectRatio(16 / 9)
+    )
 }
 ```
 
