@@ -53,6 +53,8 @@ public enum WebMediaEvent: Equatable, Sendable {
     case soundRefused
     /// The stream comes slower than it plays, and playing has stopped for it.
     case trouble(PlaybackTrouble)
+    /// Nothing has stalled for a while and much is loaded: the bits a second that were arriving.
+    case room(Int)
     case stats(PlaybackStats)
     /// An error code, such as "ERROR_CODE_IO_BAD_HTTP_STATUS". Never an address: it may name the server or carry a login.
     case failed(String)
@@ -69,6 +71,9 @@ public enum WebMediaEvent: Equatable, Sendable {
 public protocol WebMediaDriver: AnyObject {
     var onEvent: ((WebMediaEvent) -> Void)? { get set }
     func open(_ media: WebMedia)
+    /// Goes over to `media` where the picture is when it takes over, loading it out of sight first; `startMs` is not used.
+    /// One that can't be had is given up on, and what plays goes on.
+    func switchTo(_ media: WebMedia)
     func play()
     func pause()
     func seek(toMs: Int64)

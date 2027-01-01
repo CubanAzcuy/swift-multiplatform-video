@@ -9,6 +9,8 @@ private final class FakeDriver: WebMediaDriver {
     var texts: [(url: String, headers: [String: String], done: (String?) -> Void)] = []
 
     func open(_ media: WebMedia) { opened = media; calls.append("open") }
+    var switched: WebMedia?
+    func switchTo(_ media: WebMedia) { switched = media; calls.append("switch") }
     func play() { calls.append("play") }
     func pause() { calls.append("pause") }
     func seek(toMs: Int64) { calls.append("seek \(toMs)") }
@@ -128,6 +130,42 @@ final class WebVideoPlayerTests: XCTestCase {
         player.open(source())
         XCTAssertNil(player.snapshot.value.trouble)
         XCTAssertNil(player.snapshot.value.stats)
+    }
+
+    func testRoomIsSaidUntilTheStreamChanges() {
+        let (player, driver) = made()
+        player.open(source())
+        XCTAssertNil(player.snapshot.value.roomBps)
+        driver.onEvent?(.room(8_000_000))
+        XCTAssertEqual(player.snapshot.value.roomBps, 8_000_000)
+        player.open(source())
+        XCTAssertNil(player.snapshot.value.roomBps)
+    }
+
+    func testSwitchingGoesOnWhereTheVideoIs() {
+        let (player, driver) = made()
+        player.open(source(subtitle: true))
+        driver.at(9000)
+        driver.onEvent?(.room(8_000_000))
+        driver.onEvent?(.trouble(.network))
+        var better = source(subtitle: true)
+        better.url = "https://media.example/v/better.m3u8"
+        player.switchTo(better)
+        XCTAssertEqual(driver.switched?.url, better.url)
+        XCTAssertEqual(driver.switched?.startMs, 9000)
+        XCTAssertEqual(driver.switched?.isHls, true)
+        XCTAssertEqual(driver.calls.filter { $0 == "open" }.count, 1)
+        XCTAssertEqual(player.snapshot.value.state, .playing)
+        XCTAssertNil(player.snapshot.value.roomBps)
+        XCTAssertNil(player.snapshot.value.trouble)
+        XCTAssertEqual(player.snapshot.value.tracks.filter(\.isSelected).map(\.id), ["sidecar:0"])
+    }
+
+    func testSwitchingWithNothingPlayingOpens() {
+        let (player, driver) = made()
+        player.switchTo(source())
+        XCTAssertEqual(driver.opened?.startMs, 0)
+        XCTAssertNil(driver.switched)
     }
 
     func testAnErrorStaysUntilTheNextSource() {

@@ -115,6 +115,9 @@ public struct PlaybackSnapshot: Equatable, Sendable {
     public var needsTap = false
     /// A web page only: what has gone wrong with how the stream plays, said once for each source.
     public var trouble: PlaybackTrouble?
+    /// A web page only: the network has carried this many bits a second lately with nothing stalling: room to ask for more.
+    /// Nil: not said.
+    public var roomBps: Int?
     /// While `setStatsWatched` is on, about once a second.
     public var stats: PlaybackStats?
     /// A web page only: what a mouse is doing over it.
@@ -191,6 +194,9 @@ public protocol VideoPlayerEngine: AnyObject {
     var snapshot: MutableState<PlaybackSnapshot> { get }
     /// Stops what is playing and starts `source`.
     func open(_ source: MediaSource)
+    /// Goes over to `source` where the video is now, without a pause where the player can: the web page loads it out of sight
+    /// first. `source.startPositionMs` is not used.
+    func switchTo(_ source: MediaSource)
     func play()
     func pause()
     func seek(toMs: Int64)
@@ -217,6 +223,11 @@ public protocol VideoPlayerEngine: AnyObject {
     func release()
 }
 public extension VideoPlayerEngine {
+    func switchTo(_ source: MediaSource) {
+        var next = source
+        next.startPositionMs = snapshot.value.positionMs
+        open(next)
+    }
     var supportsPictureInPicture: Bool { false }
     func enterPictureInPicture() {}
     func seek(toMs: Int64, exact: Bool) { seek(toMs: toMs) }

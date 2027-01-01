@@ -53,12 +53,53 @@ public final class WebVideoPlayer: VideoPlayerEngine {
         // Still muted for want of a click: the button for the sound stays.
         next.needsTap = kept.needsTap && kept.isMuted
         snapshot.value = next
-        let path = source.url.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false).first.map { String($0) } ?? ""
-        let isHls = source.mimeType.lowercased().hasSuffix("mpegurl") || path.lowercased().hasSuffix(".m3u8")
-        driver.open(WebMedia(url: source.url, headers: source.headers, isHls: isHls, startMs: source.startPositionMs, title: source.title))
+        driver.open(media(source, startMs: source.startPositionMs))
         // A source with a subtitle file of its own was asked for with it. After `open`, which drops what was being fetched
         // for the source before.
         if !files.isEmpty { select(subtitleId: "sidecar:0") }
+        publishTracks()
+        if options.mediaSession { driver.setSession(title: title, goesBack: goesBack) }
+    }
+
+    private func media(_ source: MediaSource, startMs: Int64) -> WebMedia {
+        let path = source.url.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false).first.map { String($0) } ?? ""
+        let isHls = source.mimeType.lowercased().hasSuffix("mpegurl") || path.lowercased().hasSuffix(".m3u8")
+        return WebMedia(url: source.url, headers: source.headers, isHls: isHls, startMs: startMs, title: source.title)
+    }
+
+    public func switchTo(_ source: MediaSource) {
+        guard !released else { return }
+        // Nothing plays to go over from.
+        switch snapshot.value.state {
+        case .idle, .ended, .failed:
+            var next = source
+            next.startPositionMs = snapshot.value.positionMs
+            open(next)
+            return
+        case .buffering, .playing, .paused: break
+        }
+        // A picked subtitle file stays picked, by its address or else by what it is called.
+        let picked = subtitle.flatMap { index($0, "sidecar:") }.flatMap { files.indices.contains($0) ? files[$0] : nil }
+        let kept = picked.flatMap { old in
+            source.subtitles.firstIndex { $0.url == old.url } ?? source.subtitles.firstIndex { $0.language == old.language && $0.label == old.label }
+        }
+        let had = Dictionary(uniqueKeysWithValues: fetched.compactMap { i, cues in
+            files.indices.contains(i) && !cues.isEmpty ? (i, (files[i].url, cues)) : nil
+        })
+        files = source.subtitles
+        fetched = [:]
+        for (_, old) in had {
+            if let i = files.firstIndex(where: { $0.url == old.0 }) { fetched[i] = old.1 }
+        }
+        // What is still being fetched was asked for the source before.
+        opened += 1
+        headers = source.headers
+        title = source.title
+        // What was said of the stream before is not said of this one.
+        snapshot.value.trouble = nil
+        snapshot.value.roomBps = nil
+        driver.switchTo(media(source, startMs: snapshot.value.positionMs))
+        if picked != nil { select(subtitleId: kept.map { "sidecar:\($0)" }) }
         publishTracks()
         if options.mediaSession { driver.setSession(title: title, goesBack: goesBack) }
     }
@@ -224,6 +265,8 @@ public final class WebVideoPlayer: VideoPlayerEngine {
             next.needsTap = true
         case .trouble(let trouble):
             next.trouble = trouble
+        case .room(let bitsPerSecond):
+            next.roomBps = bitsPerSecond
         case .stats(let stats):
             next.stats = stats
         case .failed(let code):

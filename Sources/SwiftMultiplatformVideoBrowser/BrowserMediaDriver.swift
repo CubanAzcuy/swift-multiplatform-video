@@ -101,6 +101,7 @@ public final class BrowserMediaDriver: WebMediaDriver {
         case "blocked": return .blocked
         case "soundRefused": return .soundRefused
         case "trouble": return PlaybackTrouble(rawValue: text(1)).map { .trouble($0) }
+        case "room": return .room(wholeNumber(number(1)))
         case "stats":
             var stats = PlaybackStats()
             stats.width = wholeNumber(number(1))
@@ -164,6 +165,10 @@ public final class BrowserMediaDriver: WebMediaDriver {
     public func open(_ media: WebMedia) {
         let names = media.headers.keys.sorted()
         call("open", [media.url, Self.array(names), Self.array(names.map { media.headers[$0]! }), media.isHls, Double(media.startMs)])
+    }
+    public func switchTo(_ media: WebMedia) {
+        let names = media.headers.keys.sorted()
+        call("switchTo", [media.url, Self.array(names), Self.array(names.map { media.headers[$0]! }), media.isHls])
     }
     public func play() { call("play") }
     public func pause() { call("pause") }

@@ -46,6 +46,8 @@ Needs iOS 17.4, tvOS 17.4 or macOS 14.4 and later.
 - `SubtitleOverlay` and `SubtitlePictures`: the subtitles, as text and as pictures (from discs), to lay over a `VideoSurface` with controls of your own.
 - `TvVideoPlayer`, in `SwiftMultiplatformVideoTv`: the same for Android TV, with controls for a remote.
 - `VideoPlayerEngine`: play, pause, seek, speed, sound, tracks. Its `snapshot` is state that a composable can read.
+- `switchTo`: the same video from another address, where it is now. A web page loads it out of sight and takes it over without a pause; elsewhere it is
+  opened there. A web page says in `snapshot.roomBps` when the network has room for a bigger stream.
 - `PooledVideo` and `VideoPlayerPool`: a few players shared by a long list of videos.
 - `PlayerOptions`: media session, playing in the background, picture in picture, repeating, sound off. On Android also how much of a video is held in memory
   (`bufferBytes`) and how much of the played part is kept (`backBufferMs`): a TV box may give an app less memory than the player takes.

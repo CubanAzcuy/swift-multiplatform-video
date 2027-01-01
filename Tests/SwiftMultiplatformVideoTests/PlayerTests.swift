@@ -26,7 +26,8 @@ import Foundation
 final class FakePlayer: VideoPlayerEngine {
     let snapshot = mutableStateOf(PlaybackSnapshot())
     var calls: [String] = []
-    func open(_ source: MediaSource) { calls.append("open \(source.url)") }
+    var opened: MediaSource?
+    func open(_ source: MediaSource) { opened = source; calls.append("open \(source.url)") }
     func play() { calls.append("play"); snapshot.value.state = .playing }
     func pause() { calls.append("pause"); snapshot.value.state = .paused }
     func seek(toMs: Int64) { calls.append("seek \(toMs)"); snapshot.value.positionMs = toMs }
@@ -112,6 +113,13 @@ final class PlayerTests: XCTestCase {
         XCTAssertEqual(p.calls.last, "seek 60000")
         p.setFullScreen(true)
         XCTAssertTrue(p.snapshot.value.isFullScreen)
+    }
+    func testSwitchingOpensWhereTheVideoIs() {
+        let p = FakePlayer()
+        p.snapshot.value.positionMs = 12_000
+        p.switchTo(MediaSource("made-up.mp4", startPositionMs: 500))
+        XCTAssertEqual(p.calls, ["open made-up.mp4"])
+        XCTAssertEqual(p.opened?.startPositionMs, 12_000)
     }
     func testControlsRules() {
         XCTAssertTrue(ControlsRules.hides(state: .playing, scrubbing: false, menuOpen: false, screenReader: false))

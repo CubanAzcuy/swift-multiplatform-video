@@ -1,5 +1,8 @@
 // What the player decides without a page: deno test Tests/Web/watch.ts
-import { arrivalOf, blame, bufferSeconds, loadedAhead, mediaStep, networkStep, playingLevel, repeatedStalls, Resting, speedOf, standsAtStart, waitedFor } from "../../page/video.js";
+import {
+  arrivalOf, blame, bufferSeconds, hasRoom, leadSeconds, loadedAhead, mediaStep, networkStep, playingLevel, repeatedStalls, Resting,
+  speedOf, standsAtStart, switchStep, waitedFor,
+} from "../../page/video.js";
 
 function equal(got: unknown, expected: unknown, what = "") {
   if (JSON.stringify(got) !== JSON.stringify(expected)) throw new Error(`${what}: ${JSON.stringify(got)} instead of ${JSON.stringify(expected)}`);
@@ -36,6 +39,25 @@ Deno.test("less is asked for after three stalls in a minute, at most once a minu
   equal(repeatedStalls([1000, 40000, 70000], 70000, -Infinity), false, "too far apart");
   equal(repeatedStalls([50000, 51000, 52000], 52000, 3000), false, "asked less than a minute ago");
   equal(repeatedStalls([61000, 62000, 63000], 63000, 3000), true);
+});
+
+Deno.test("room to ask for more: a minute in, no stall for 90 s, 20 s loaded, and the arrival known", () => {
+  equal(hasRoom([], 60000, 0, 20, 5_000_000), true);
+  equal(hasRoom([], 59999, 0, 20, 5_000_000), false, "opened less than a minute ago");
+  equal(hasRoom([], 60000, 0, 19.9, 5_000_000), false, "not enough loaded");
+  equal(hasRoom([], 60000, 0, 20, -1), false, "arrival unknown");
+  equal(hasRoom([11000], 100000, 0, 30, 5_000_000), false, "a stall 89 s ago");
+  equal(hasRoom([10000], 100000, 0, 30, 5_000_000), true, "a stall 90 s ago");
+});
+
+Deno.test("the next stream waits 4 to 8 s ahead, and takes over when the picture gets there", () => {
+  equal([leadSeconds(30), leadSeconds(8), leadSeconds(0)], [8, 6, 4]);
+  equal(switchStep(10, 18, true), "wait");
+  equal(switchStep(17.95, 18, true), "swap");
+  equal(switchStep(17.95, 18, false), "wait", "not ready yet");
+  equal(switchStep(18.2, 18, true), "swap");
+  equal(switchStep(18.3, 18, true), "retarget");
+  equal(switchStep(18.3, 18, false), "retarget");
 });
 
 Deno.test("a long wait for the first byte is the server, a long download the network", () => {
