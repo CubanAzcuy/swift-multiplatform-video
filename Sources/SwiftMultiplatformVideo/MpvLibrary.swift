@@ -15,7 +15,7 @@
  */
 // Modified for SwiftMultiplatform: libmpv behind `MpvClient`. Three threads: the app's (the main thread, which only ever sends mpv
 // asynchronous commands), one that waits for mpv's events and one that renders frames. None of them waits for another.
-#if canImport(CMpv)
+#if os(Linux) || os(macOS)
 import CMpv
 import Dispatch
 #if canImport(Glibc)
@@ -23,13 +23,23 @@ import Glibc
 #elseif canImport(Darwin)
 import Darwin
 #endif
+#if os(Linux)
 import SwiftMultiplatform
+#endif
 import SwiftMultiplatformRuntime
 
 public extension MpvEngine {
+    /// Whether libmpv is there to be loaded. Without it a player is `failed` from the start.
+    static var isAvailable: Bool { MpvAPI.shared != nil }
+    static var unavailable: String { "libmpv is not installed (\(MpvAPI.libraryName))." }
+
     /// `mpvOptions`: mpv's own options, over the ones set here (`["ao": "null"]`, `["hwdec": "auto-copy"]`).
     convenience init(options: PlayerOptions = PlayerOptions(), mpvOptions: [String: String] = [:]) {
-        self.init(options: options, client: { MpvLibrary(link: $0, options: $1) }, mpvOptions: mpvOptions)
+        self.init(options: options, api: MpvAPI.shared, mpvOptions: mpvOptions)
+    }
+    internal convenience init(options: PlayerOptions, api: MpvAPI?, mpvOptions: [String: String] = [:]) {
+        self.init(options: options, client: { link, all in api.flatMap { MpvLibrary(api: $0, link: link, options: all) } }, mpvOptions: mpvOptions)
+        if api == nil { snapshot.value.state = .failed(Self.unavailable) }
         // The engine is not kept by its own picture.
         (client as? MpvLibrary)?.drawn = { [weak self] in self?.frames.value = $0 }
     }
@@ -56,6 +66,7 @@ final class MpvLibrary: MpvClient, @unchecked Sendable {
     private static var count = 0
     private static let countLock = Lock()
 
+    private let api: MpvAPI
     private let handle: OpaquePointer
     private var renderer: OpaquePointer?
     private let link: MpvLink
@@ -69,28 +80,29 @@ final class MpvLibrary: MpvClient, @unchecked Sendable {
     // The main thread's.
     var drawn: ((Int) -> Void)?
 
-    init?(link: MpvLink, options: [String: String]) {
+    init?(api: MpvAPI, link: MpvLink, options: [String: String]) {
+        self.api = api
         self.link = link
         setlocale(LC_NUMERIC, "C")       // libmpv refuses to start otherwise
-        guard let h = mpv_create() else { return nil }
+        guard let h = api.create() else { return nil }
         var all = ["vo": "libmpv", "config": "no", "terminal": "no", "ytdl": "no", "load-scripts": "no", "osc": "no",
                    "input-default-bindings": "no", "idle": "yes", "keep-open": "yes", "audio-fallback-to-null": "yes",
                    "tls-verify": "yes", "sub-auto": "no", "audio-file-auto": "no", "sub-visibility": "no"]
         for (k, v) in options { all[k] = v }
-        for (k, v) in all { mpv_set_option_string(h, k, v) }
-        guard mpv_initialize(h) >= 0 else { mpv_terminate_destroy(h); return nil }
+        for (k, v) in all { _ = api.setOptionString(h, k, v) }
+        guard api.initialize(h) >= 0 else { api.terminateDestroy(h); return nil }
         handle = h
 
         // Before the first file: the video output is this.
-        let api = strdup("sw")!
-        defer { free(api) }
-        var params = [mpv_render_param(type: MPV_RENDER_PARAM_API_TYPE, data: UnsafeMutableRawPointer(api)), mpv_render_param()]
+        let software = strdup("sw")!
+        defer { free(software) }
+        var params = [mpv_render_param(type: MPV_RENDER_PARAM_API_TYPE, data: UnsafeMutableRawPointer(software)), mpv_render_param()]
         var made: OpaquePointer?
-        guard mpv_render_context_create(&made, h, &params) >= 0, let made else { mpv_terminate_destroy(h); return nil }
+        guard api.renderContextCreate(&made, h, &params) >= 0, let made else { api.terminateDestroy(h); return nil }
         renderer = made
         MpvLibrary.countLock { MpvLibrary.count += 1 }
         observe()
-        mpv_render_context_set_update_callback(made, { Unmanaged<MpvLibrary>.fromOpaque($0!).takeUnretainedValue().wake.signal() },
+        api.renderContextSetUpdateCallback(made, { Unmanaged<MpvLibrary>.fromOpaque($0!).takeUnretainedValue().wake.signal() },
                                                Unmanaged.passUnretained(self).toOpaque())
         DispatchQueue(label: "video.mpv.render").async { self.renderLoop() }
         DispatchQueue(label: "video.mpv.events").async { self.eventLoop() }
@@ -101,7 +113,7 @@ final class MpvLibrary: MpvClient, @unchecked Sendable {
     func shutdown() {
         drawn = nil
         // Inside the lock: the event thread can't see `quit`, and destroy mpv, before the wakeup has returned.
-        lock { quit = true; mpv_wakeup(handle) }
+        lock { quit = true; api.wakeup(handle) }
     }
     func command(_ args: [String], reply: UInt64) {
         if args.first == "loadfile" {
@@ -110,7 +122,7 @@ final class MpvLibrary: MpvClient, @unchecked Sendable {
         }
         var c: [UnsafePointer<CChar>?] = args.map { UnsafePointer(strdup($0)) } + [nil]
         defer { c.forEach { free(UnsafeMutablePointer(mutating: $0)) } }
-        _ = c.withUnsafeMutableBufferPointer { mpv_command_async(handle, reply, $0.baseAddress) }
+        _ = c.withUnsafeMutableBufferPointer { api.commandAsync(handle, reply, $0.baseAddress) }
     }
     func observe() {
         for (i, name) in MpvSession.observed.enumerated() { observe(name, number: UInt64(i + 1)) }
@@ -118,28 +130,32 @@ final class MpvLibrary: MpvClient, @unchecked Sendable {
     }
     func watchStats(_ on: Bool) {
         lock { statsWatched = on }
-        if on { observeStats() } else { for i in MpvStatsReading.properties.indices { mpv_unobserve_property(handle, Self.statsNumber + UInt64(i)) } }
+        if on { observeStats() } else { for i in MpvStatsReading.properties.indices { _ = api.unobserveProperty(handle, Self.statsNumber + UInt64(i)) } }
     }
     private static let statsNumber: UInt64 = 101
     private func observeStats() {
         for (i, name) in MpvStatsReading.properties.enumerated() { observe(name, number: Self.statsNumber + UInt64(i)) }
     }
     private func observe(_ name: String, number: UInt64) {
-        mpv_unobserve_property(handle, number)
-        mpv_observe_property(handle, number, name, formats[name]!)
+        _ = api.unobserveProperty(handle, number)
+        _ = api.observeProperty(handle, number, name, formats[name]!)
     }
     /// `asset:` and a name is a file in the app's assets folder, found as the core finds it (ComposeLinux.assets): what a
     /// package's launcher says in COMPOSE_ASSETS, else `assets` where the program was started.
     func file(_ address: String) -> String {
         guard address.hasPrefix("asset:") else { return address }
+        #if os(Linux)
         return "\(ComposeLinux.assets)/\(address.dropFirst(6))"
+        #else
+        return "assets/\(address.dropFirst(6))"      // a Mac is only for tests
+        #endif
     }
 
     // MARK: Events
 
     private func eventLoop() {
         while true {
-            let event = mpv_wait_event(handle, -1)!.pointee
+            let event = api.waitEvent(handle, -1)!.pointee
             if lock({ quit }) { break }
             switch event.event_id {
             case MPV_EVENT_COMMAND_REPLY:
@@ -149,7 +165,7 @@ final class MpvLibrary: MpvClient, @unchecked Sendable {
                     break
                 }
                 guard event.reply_userdata > 0 else { break }
-                let failure = event.error < 0 ? String(cString: mpv_error_string(event.error)) : nil
+                let failure = event.error < 0 ? String(cString: api.errorString(event.error)!) : nil
                 var entry: Int64?
                 if failure == nil, let data = event.data {
                     let v = map(data.assumingMemoryBound(to: mpv_event_command.self).pointee.result)["playlist_entry_id"]
@@ -163,7 +179,7 @@ final class MpvLibrary: MpvClient, @unchecked Sendable {
             case MPV_EVENT_END_FILE:
                 guard let data = event.data else { break }
                 let end = data.assumingMemoryBound(to: mpv_event_end_file.self).pointee
-                let failure = end.reason == MPV_END_FILE_REASON_ERROR ? String(cString: mpv_error_string(end.error)) : nil
+                let failure = end.reason == MPV_END_FILE_REASON_ERROR ? String(cString: api.errorString(end.error)!) : nil
                 link.handle(.endFile(entry: end.playlist_entry_id, error: failure))
             case MPV_EVENT_PROPERTY_CHANGE:
                 guard let data = event.data else { break }
@@ -181,9 +197,9 @@ final class MpvLibrary: MpvClient, @unchecked Sendable {
         // The renderer goes before mpv, and not while it renders.
         wake.signal()
         rendererDone.wait()
-        if let renderer { mpv_render_context_set_update_callback(renderer, nil, nil); mpv_render_context_free(renderer) }
+        if let renderer { api.renderContextSetUpdateCallback(renderer, nil, nil); api.renderContextFree(renderer) }
         renderer = nil
-        mpv_terminate_destroy(handle)
+        api.terminateDestroy(handle)
         MpvLibrary.countLock { MpvLibrary.count -= 1 }
     }
 
@@ -243,7 +259,7 @@ final class MpvLibrary: MpvClient, @unchecked Sendable {
             wake.wait()
             if lock({ quit }) { return }
             guard let renderer else { return }
-            let due = mpv_render_context_update(renderer) & UInt64(MPV_RENDER_UPDATE_FRAME.rawValue) != 0
+            let due = api.renderContextUpdate(renderer) & UInt64(MPV_RENDER_UPDATE_FRAME.rawValue) != 0
             let (surface, video, again, g): ((width: Int, height: Int), (width: Int, height: Int), Bool, UInt64) = lock {
                 defer { redraw = false }
                 return (self.surface, self.video, redraw, generation)
@@ -268,7 +284,7 @@ final class MpvLibrary: MpvClient, @unchecked Sendable {
                           mpv_render_param(type: MPV_RENDER_PARAM_SW_STRIDE, data: UnsafeMutableRawPointer(stride)),
                           mpv_render_param(type: MPV_RENDER_PARAM_SW_POINTER, data: buffer),
                           mpv_render_param()]
-            guard mpv_render_context_render(renderer, &params) >= 0 else { continue }
+            guard api.renderContextRender(renderer, &params) >= 0 else { continue }
             guard video.width > 0 else { continue }
             let rgba = [UInt8](unsafeUninitializedCapacity: w * h * 4) { out, n in
                 for y in 0..<h { memcpy(out.baseAddress! + y * w * 4, buffer + y * row, w * 4) }

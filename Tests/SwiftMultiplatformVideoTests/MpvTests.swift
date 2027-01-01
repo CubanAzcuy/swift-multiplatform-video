@@ -38,6 +38,8 @@ private struct SeededNumbers: RandomNumberGenerator {
 
 @MainActor
 final class MpvTests: XCTestCase {
+    // libmpv is no longer needed to build, so a machine without it skips these; the build machine must have it.
+    override func setUpWithError() throws { try XCTSkipUnless(MpvEngine.isAvailable, MpvEngine.unavailable) }
     private func wait(_ what: @autoclosure () -> String, _ seconds: Double = 20, file: StaticString = #filePath, line: UInt = #line, until ok: () -> Bool) {
         let end = Date().addingTimeInterval(seconds)
         while !ok() && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }

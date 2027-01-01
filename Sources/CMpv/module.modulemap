@@ -1,5 +1,0 @@
-module CMpv {
-  header "shim.h"
-  link "mpv"
-  export *
-}

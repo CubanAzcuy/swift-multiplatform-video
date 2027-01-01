@@ -24,20 +24,19 @@ let package = Package(
             core("SwiftMultiplatform"), core("SwiftMultiplatformRuntime"),
             // For its Kotlin half with Media3, which both players use.
             .product(name: "SwiftMultiplatformPlayer", package: "swift-multiplatform-player", condition: .when(platforms: [.android])),
-        ]),
+            // libmpv's types only; a Mac has them for the tests.
+            .target(name: "CMpv", condition: .when(platforms: [.linux, .macOS])),
+        ], linkerSettings: [.linkedLibrary("dl", .when(platforms: [.linux]))]),
+        // mpv's own headers (ISC). Nothing links libmpv: it is loaded at run time.
+        .target(name: "CMpv"),
         .target(name: "SwiftMultiplatformVideoTv", dependencies: ["SwiftMultiplatformVideo", core("SwiftMultiplatformTvMaterial"), core("SwiftMultiplatformRuntime")]),
         .testTarget(name: "SwiftMultiplatformVideoTvTests", dependencies: ["SwiftMultiplatformVideoTv", "SwiftMultiplatformVideo"]),
-        .testTarget(name: "SwiftMultiplatformVideoTests", dependencies: ["SwiftMultiplatformVideo", core("SwiftMultiplatform"), core("SwiftMultiplatformRuntime")],
+        .testTarget(name: "SwiftMultiplatformVideoTests", dependencies: ["SwiftMultiplatformVideo", core("SwiftMultiplatform"), core("SwiftMultiplatformRuntime"),
+                                                                        .target(name: "CMpv", condition: .when(platforms: [.linux, .macOS]))],
                     resources: [.copy("Media")]),
     ],
     swiftLanguageModes: [.v5]
 )
-
-// libmpv, the player on Linux, from the system (`apt install libmpv-dev`).
-#if os(Linux)
-package.targets.append(.systemLibrary(name: "CMpv", pkgConfig: "mpv", providers: [.apt(["libmpv-dev"])]))
-package.targets[0].dependencies.append(.target(name: "CMpv", condition: .when(platforms: [.linux])))
-#endif
 
 // AetherEngine, unmodified and by version (LGPL-3.0): the player on every Apple platform. Mac Catalyst needs 7.87. A Linux host
 // neither fetches nor builds it, nor does `compose-android` (it sets COMPOSE_PLATFORM): it brings 900 MB of FFmpeg.
@@ -64,7 +63,7 @@ if isWeb {
         // What every platform shares, and the web's player over the `WebMediaDriver` interface. No JavaScript.
         .target(name: "SwiftMultiplatformVideo", dependencies: [core("SwiftMultiplatformRuntime"), web("SwiftMultiplatformWeb")],
                 exclude: ["AetherPlayerEngine.apple.swift", "AVPlayerEngine.apple.swift", "DeviceMedia.swift", "ExoPlayerEngine.android.swift",
-                          "MpvEngine.swift", "MpvLibrary.swift", "MpvSession.swift", "PlaybackStatsLogic.swift", "PlayerControls.swift", "PlayerIcons.swift",
+                          "MpvAPI.swift", "MpvEngine.swift", "MpvLibrary.swift", "MpvSession.swift", "PlaybackStatsLogic.swift", "PlayerControls.swift", "PlayerIcons.swift",
                           "PlayerParts.apple.swift", "PlayerParts.material.swift", "Subtitles.swift", "VideoSurface.android.swift",
                           "VideoSurface.apple.swift", "VideoSurface.linux.swift"]),
         .target(name: "SwiftMultiplatformVideoBrowser", dependencies: ["SwiftMultiplatformVideo", core("SwiftMultiplatformRuntime"),
