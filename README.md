@@ -34,7 +34,7 @@ func Trailer(url: String) {
 | iPhone, iPad, Apple TV | [AetherEngine](https://github.com/superuser404notfound/AetherEngine) | Plays in a sample app on the iPhone, iPad and Apple TV simulators. Not yet tried on a device |
 | Mac (Catalyst) | [AetherEngine](https://github.com/superuser404notfound/AetherEngine) | Its tests pass (MKV, AV1, subtitles, seeking); not yet tried in an app |
 | Android, Android TV | Media3's ExoPlayer | Plays in sample apps on phones and on a SHIELD TV |
-| Linux | libmpv | Plays in a sample app in a window. Sound not checked |
+| Linux | libmpv (`SwiftMultiplatformVideoMpv`) | Plays in a sample app in a window. Sound not checked |
 | Windows | libmpv | Not started |
 
 Needs iOS 17.4, tvOS 17.4 or macOS 14.4 and later.
@@ -82,8 +82,32 @@ open list, then hides the controls, and then goes to your own `BackHandler`. [Ex
 ```
 
 - **Android:** nothing more in an app made with `swift-multiplatform new`: `swift-multiplatform android build` adds the Kotlin half with Media3.
-- **Linux:** `apt install libmpv-dev`. This is for development only: its license doesn't fit an app you ship. `Tools/build-libmpv-linux.sh` is meant to
-  build an LGPL version for that, but hasn't been run yet.
+- **Linux:** add the product `SwiftMultiplatformVideoMpv` and import it where you make a player; `rememberVideoPlayer` and
+  `rememberVideoPlayerPool` come from it:
+
+  ```swift
+  .product(name: "SwiftMultiplatformVideoMpv", package: "swift-multiplatform-video", condition: .when(platforms: [.linux]))
+  ```
+
+  ```swift
+  import SwiftMultiplatformVideo
+  #if os(Linux)
+  import SwiftMultiplatformVideoMpv
+  #endif
+  ```
+
+  The player needs libmpv 2 (`libmpv.so.2`) when it runs, not when you build: `apt install libmpv2` or your distribution's name for it.
+  Without it a player's state is `failed` and `MpvPlayerEngine.isAvailable` is false.
+
+### libmpv and the LGPL
+
+This package contains no code of libmpv's or FFmpeg's and links neither. It loads `libmpv.so.2` while the app runs, so the user or the app
+supplies it and can replace it. What that library may be used for depends on how it was built: distributions build it with GPL parts. An app
+that isn't under the GPL and ships libmpv needs an LGPL build (mpv's `-Dgpl=false`, FFmpeg without `--enable-gpl`), with the licence texts and
+sources that the LGPL asks for. `Tools/build-libmpv-linux.sh` is meant to make such a build, but hasn't been run yet. Loading at run time does
+not by itself settle your obligations: ask someone who knows licences before you ship.
+
+The headers in `Sources/CMpv/include/mpv` are mpv's client and render APIs, unchanged, under the ISC licence written in each.
 
 ## Build and test
 

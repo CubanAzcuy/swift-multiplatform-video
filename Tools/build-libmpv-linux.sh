@@ -3,8 +3,8 @@
 # NOT YET RUN. It decodes in software only; hardware decoding comes with the GPU rendering.
 # The distribution's libmpv-dev is fine while developing, but is built with GPL parts and must not be shipped in a closed app.
 #
-# Build with the result:  PKG_CONFIG_PATH=<output>/lib/pkgconfig swift build
-# An app ships:           <output>/lib/*.so* beside the program, the program built to look there (rpath $ORIGIN; the libraries find
+# The app loads <output>/lib/libmpv.so.2 when it runs (building it needs nothing). To try it: LD_LIBRARY_PATH=<output>/lib swift run
+# An app ships:           <output>/lib/*.so* beside the program, the program linked to look there (rpath $ORIGIN; the libraries find
 #                         each other), the texts in <output>/licenses, and the two source archives below (or a written offer of them)
 #                         together with this script. Keep them separate shared libraries, so that they can be replaced.
 #                         The system's, and to be named as dependencies of the package: libass, libplacebo, dav1d, libxml2,
