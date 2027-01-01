@@ -1,0 +1,11 @@
+# Our own files, not translated from others', so without their license header. The license header check reads this.
+Sources/SwiftMultiplatformVideo/PlaybackStatsLogic.swift
+Sources/SwiftMultiplatformVideo/PlayerParts.apple.swift
+Sources/SwiftMultiplatformVideo/VideoPlayerPool.swift
+Sources/SwiftMultiplatformVideo/web/VideoSurface.web.swift
+Sources/SwiftMultiplatformVideo/web/WebMediaDriver.swift
+Sources/SwiftMultiplatformVideo/web/WebSubtitles.swift
+Sources/SwiftMultiplatformVideo/web/WebVideoPlayer.swift
+Sources/SwiftMultiplatformVideo/web/WebVideoSupport.swift
+Sources/SwiftMultiplatformVideo/web/WholeNumber.swift
+Sources/SwiftMultiplatformVideoBrowser/BrowserMediaDriver.swift
