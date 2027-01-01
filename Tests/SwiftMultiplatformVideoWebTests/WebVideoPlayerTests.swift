@@ -19,6 +19,10 @@ private final class FakeDriver: WebMediaDriver {
     func selectAudio(_ index: Int) { calls.append("audio \(index)") }
     func selectSubtitle(_ index: Int?) { calls.append("text \(index.map { String($0) } ?? "off")") }
     func fetchText(_ url: String, headers: [String: String], done: @escaping (String?) -> Void) { texts.append((url, headers, done)); calls.append("fetch") }
+    /// The PGS file shown after each ask.
+    var pictures: [String?] = []
+    func showPictures(_ url: String?, headers: [String: String]) { pictures.append(url); pictureHeaders = headers }
+    var pictureHeaders: [String: String] = [:]
     func setSession(title: String?, goesBack: Bool) { calls.append("session \(title ?? "-") \(goesBack)") }
     func setContentMode(_ mode: VideoContentMode) {}
     func setFullScreen(_ on: Bool) { calls.append("fullScreen \(on)") }
@@ -161,6 +165,24 @@ final class WebVideoPlayerTests: XCTestCase {
         player.selectTrack(.subtitle, id: "sidecar:0")
         XCTAssertEqual(player.snapshot.value.cues, [SubtitleCue("Later")])
         XCTAssertEqual(driver.texts.count, 1, "fetched once")
+    }
+
+    func testAFileOfPicturesIsThePagesToDraw() {
+        let (player, driver) = made()
+        let url = "https://media.example/s.pgssub"
+        player.open(MediaSource("https://media.example/v/master.m3u8", headers: ["Authorization": "made-up"],
+                                subtitles: [SubtitleFile(url, mimeType: "application/pgs", label: "sidecar-3")]))
+        XCTAssertEqual(driver.pictures.last, url)
+        XCTAssertEqual(driver.pictureHeaders, ["Authorization": "made-up"])
+        XCTAssertTrue(driver.texts.isEmpty, "not fetched as text")
+        XCTAssertEqual(player.snapshot.value.tracks.first?.isSelected, true)
+        XCTAssertEqual(player.snapshot.value.cues, [])
+        player.selectTrack(.subtitle, id: nil)
+        XCTAssertEqual(driver.pictures.last, .some(nil))
+        player.selectTrack(.subtitle, id: "sidecar:0")
+        XCTAssertEqual(driver.pictures.last, url)
+        player.open(source(subtitle: true))
+        XCTAssertEqual(driver.pictures.last, .some(nil), "a text file takes the pictures away")
     }
 
     /// `open` drops what was being fetched for the source before, so the file is asked for after it.

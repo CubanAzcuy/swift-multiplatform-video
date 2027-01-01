@@ -5,6 +5,7 @@
 // browser's console.
 
 import Hls from "./hls.min.js";
+import { drawSet, PgsReader, setAt } from "./pgs.js";
 
 const TOKEN_PARAMETERS = ["api_key", "apikey", "x-plex-token"];
 const EVENTS = ["loadstart", "loadedmetadata", "loadeddata", "canplay", "play", "playing", "pause", "waiting", "stalled",
@@ -254,6 +255,7 @@ class Player {
     this.host = null;
     this.observer = null;
     this.texts = new AbortController();
+    this.pictures = null;
     this.session = false;
     this.enteredFullScreen = false;
     const video = this.video = document.createElement("video");
@@ -473,6 +475,7 @@ class Player {
     this.stop();
     this.texts.abort();
     this.texts = new AbortController();
+    this.dropPictures();
     this.source = makeSource(url, names, values);
     this.start = startMs / 1000;
     this.started = false;
@@ -656,6 +659,51 @@ class Player {
       .then(done, () => done(null));
   }
 
+  // The picture subtitles of a PGS file, over the video; a null `url` takes them away. The file is read as it arrives (the
+  // server may take long to cut it out of the film), and shown as far as it has come.
+  showPictures(url, names, values) {
+    if (url === (this.pictures?.url ?? null)) return;
+    this.dropPictures();
+    if (url === null) return;
+    const canvas = document.createElement("canvas");
+    canvas.setAttribute("data-testid", "smw-video-pictures");
+    canvas.style.cssText = "position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none";
+    canvas.style.objectFit = this.video.style.objectFit || "contain";
+    canvas.width = canvas.height = 0;
+    const pictures = this.pictures = { url, canvas, reader: new PgsReader(), shown: null, stop: new AbortController(), frame: 0 };
+    this.video.parentNode?.insertBefore(canvas, this.ring);
+    const draw = () => {
+      const sets = pictures.reader.sets;
+      const set = sets[setAt(sets, this.video.currentTime * 1000)] ?? null;
+      if (set !== pictures.shown) drawSet(canvas, pictures.shown = set);
+      pictures.frame = requestAnimationFrame(draw);
+    };
+    draw();
+    const source = this.source ?? makeSource(url, names, values);
+    const read = async () => {
+      const response = await send(url, { ...source, headers: names.map((name, i) => [name, values[i]]) }, [], pictures.stop.signal);
+      if (!response.ok) throw new Error("refused");
+      const reader = response.body.getReader();
+      for (let part = await reader.read(); !part.done; part = await reader.read()) pictures.reader.push(part.value);
+      console.info(`smw-video: picture subtitles read, ${pictures.reader.sets.length} changes`);
+    };
+    read().catch(() => {
+      if (this.pictures !== pictures) return;
+      console.info("smw-video: picture subtitles could not be had");
+      // Picked again, it is asked for again.
+      pictures.url = "";
+    });
+  }
+
+  dropPictures() {
+    const pictures = this.pictures;
+    if (!pictures) return;
+    this.pictures = null;
+    pictures.stop.abort();
+    cancelAnimationFrame(pictures.frame);
+    pictures.canvas.remove();
+  }
+
   setSession(title, goesBack) {
     const session = navigator.mediaSession;
     if (!session) return;
@@ -677,6 +725,7 @@ class Player {
 
   setContentMode(mode) {
     this.video.style.objectFit = mode;
+    if (this.pictures) this.pictures.canvas.style.objectFit = mode;
   }
 
   // Of the whole page, so that the app's controls stay over the picture.
@@ -705,6 +754,7 @@ class Player {
       this.observer = null;
       const playing = !this.video.paused;
       element.appendChild(this.video);
+      if (this.pictures) element.appendChild(this.pictures.canvas);
       element.appendChild(this.ring);
       // Moving an element stops it.
       if (playing) this.play();
@@ -723,6 +773,7 @@ class Player {
     this.observer?.disconnect();
     this.observer = null;
     this.video.remove();
+    this.pictures?.canvas.remove();
     this.ring.remove();
   }
 
@@ -733,6 +784,7 @@ class Player {
     this.emit = () => {};
     this.unwatchCues();
     this.texts.abort();
+    this.dropPictures();
     this.stop();
     clearInterval(this.restingTimer);
     this.hidePointer(false);

@@ -150,7 +150,11 @@ public final class WebVideoPlayer: VideoPlayerEngine {
         let stream = id.flatMap { index($0, "text:") }
         driver.selectSubtitle(stream)
         streamCues = []
-        if let file = id.flatMap({ index($0, "sidecar:") }), files.indices.contains(file), fetched[file] == nil {
+        let picked = id.flatMap { index($0, "sidecar:") }.flatMap { files.indices.contains($0) ? $0 : nil }
+        // A file of pictures is the page's to draw; its lines stay empty.
+        let pictures = picked.map { files[$0] }.flatMap { isPictures($0) ? $0 : nil }
+        driver.showPictures(pictures?.url, headers: pictures == nil ? [:] : headers)
+        if let file = picked, pictures == nil, fetched[file] == nil {
             let asked = opened
             fetched[file] = []
             driver.fetchText(files[file].url, headers: headers) { [weak self] text in
@@ -162,6 +166,8 @@ public final class WebVideoPlayer: VideoPlayerEngine {
         }
         showCues()
     }
+
+    private func isPictures(_ file: SubtitleFile) -> Bool { file.mimeType.lowercased() == "application/pgs" }
 
     private func showCues() {
         let cues: [SubtitleCue]

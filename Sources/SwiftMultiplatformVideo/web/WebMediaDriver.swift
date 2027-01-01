@@ -82,6 +82,9 @@ public protocol WebMediaDriver: AnyObject {
     func selectSubtitle(_ index: Int?)
     /// A subtitle file, with the same rules for `headers` as the video. Nil: it couldn't be had.
     func fetchText(_ url: String, headers: [String: String], done: @escaping (String?) -> Void)
+    /// The picture subtitles of a PGS file, drawn over the video by the media element's clock, with the same rules for
+    /// `headers`. Nil: none. The same address again changes nothing.
+    func showPictures(_ url: String?, headers: [String: String])
     /// The system's media keys and "now playing"; nil: not wanted.
     func setSession(title: String?, goesBack: Bool)
     func setContentMode(_ mode: VideoContentMode)

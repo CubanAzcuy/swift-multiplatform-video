@@ -99,5 +99,5 @@ public func SubtitleOverlay(engine: any VideoPlayerEngine, modifier: Modifier = 
          color: .white, fontSize: 16.sp, textAlign: .center, file: file, line: line, column: column)
 }
 
-/// Picture subtitles: a browser is never sent any (the server draws them into the video).
+/// Picture subtitles: nothing here. The page draws a PGS file's own (`WebMediaDriver.showPictures`), inside the video's surface.
 public func SubtitlePictures(engine: any VideoPlayerEngine, modifier: Modifier = .empty, contentMode: VideoContentMode = .fit) {}

@@ -188,6 +188,11 @@ public final class BrowserMediaDriver: WebMediaDriver {
         call("fetchText", [url, Self.array(names), Self.array(names.map { headers[$0]! }), answer])
     }
 
+    public func showPictures(_ url: String?, headers: [String: String]) {
+        let names = headers.keys.sorted()
+        call("showPictures", [url.map { JSValue.string($0) } ?? .null, Self.array(names), Self.array(names.map { headers[$0]! })])
+    }
+
     public func setSession(title: String?, goesBack: Bool) { call("setSession", [title.map { JSValue.string($0) } ?? .null, goesBack]) }
     public func setContentMode(_ mode: VideoContentMode) { call("setContentMode", [mode == .fit ? "contain" : mode == .fill ? "cover" : "fill"]) }
     public func setFullScreen(_ on: Bool) { call("setFullScreen", [on]) }
