@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # build-libmpv-linux.sh <output folder>: libmpv and ffmpeg under the LGPL, from pinned sources, for a finished Linux app.
 # NOT YET RUN. It decodes in software only; hardware decoding comes with the GPU rendering.
-# The distribution's libmpv-dev is fine while developing, but is built with GPL parts and must not be shipped in a closed app.
+# The distribution's libmpv2 is fine while developing, but is built with GPL parts and must not be shipped in a closed app.
 #
 # The app loads <output>/lib/libmpv.so.2 when it runs (building it needs nothing). To try it: LD_LIBRARY_PATH=<output>/lib swift run
 # An app ships:           <output>/lib/*.so* beside the program, the program linked to look there (rpath $ORIGIN; the libraries find
