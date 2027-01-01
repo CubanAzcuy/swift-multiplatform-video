@@ -1,7 +1,7 @@
 // Opens a page in Apple's web engine and waits for it to say how it went: `globalThis.result`, a string that starts with "ok"
 // when all is well. What the page logs is printed. A window is made but kept behind everything.
 //
-//   swift Tests/Web/webkit.swift ADDRESS SECONDS
+//   swiftc Tests/Web/webkit.swift -o webkit && ./webkit ADDRESS SECONDS
 import AppKit
 import WebKit
 

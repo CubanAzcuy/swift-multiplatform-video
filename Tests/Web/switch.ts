@@ -49,8 +49,12 @@ const server = Deno.serve({ hostname: "127.0.0.1", port: 0, onListen: () => {} }
   return new Response(bytes.slice(from, to + 1), { status: 206, headers });
 });
 
-const run = await new Deno.Command("swift", {
-  args: [`${root}Tests/Web/webkit.swift`, `http://127.0.0.1:${server.addr.port}/`, "240"],
+// Compiled, not run as a script: a script cannot link AppKit and WebKit.
+const runner = `${clips}/webkit`;
+const built = await new Deno.Command("swiftc", { args: [`${root}Tests/Web/webkit.swift`, "-o", runner], stderr: "inherit" }).output();
+if (!built.success) Deno.exit(1);
+const run = await new Deno.Command(runner, {
+  args: [`http://127.0.0.1:${server.addr.port}/`, "240"],
   stdout: "inherit",
   stderr: "inherit",
 }).spawn().status;
