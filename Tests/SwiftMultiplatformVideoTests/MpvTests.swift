@@ -21,6 +21,7 @@ import XCTest
 import SwiftMultiplatformRuntime
 import SwiftMultiplatform
 @testable import SwiftMultiplatformVideo
+@testable import SwiftMultiplatformVideoMpv
 
 private func media(_ name: String) -> String { Bundle.module.path(forResource: "Media/\(name)", ofType: nil)! }
 
@@ -39,15 +40,15 @@ private struct SeededNumbers: RandomNumberGenerator {
 @MainActor
 final class MpvTests: XCTestCase {
     // libmpv is no longer needed to build, so a machine without it skips these; the build machine must have it.
-    override func setUpWithError() throws { try XCTSkipUnless(MpvEngine.isAvailable, MpvEngine.unavailable) }
+    override func setUpWithError() throws { try XCTSkipUnless(MpvPlayerEngine.isAvailable, MpvPlayerEngine.unavailable) }
     private func wait(_ what: @autoclosure () -> String, _ seconds: Double = 20, file: StaticString = #filePath, line: UInt = #line, until ok: () -> Bool) {
         let end = Date().addingTimeInterval(seconds)
         while !ok() && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
         XCTAssertTrue(ok(), what(), file: file, line: line)
     }
     private func sleep(_ seconds: Double) { let end = Date().addingTimeInterval(seconds); while Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) } }
-    private func player(_ options: PlayerOptions = PlayerOptions()) -> MpvEngine { MpvEngine(options: options, mpvOptions: ["ao": "null"]) }
-    private func playing(_ e: MpvEngine, _ source: MediaSource, file: StaticString = #filePath, line: UInt = #line) {
+    private func player(_ options: PlayerOptions = PlayerOptions()) -> MpvPlayerEngine { MpvPlayerEngine(options: options, mpvOptions: ["ao": "null"]) }
+    private func playing(_ e: MpvPlayerEngine, _ source: MediaSource, file: StaticString = #filePath, line: UInt = #line) {
         e.open(source)
         wait("\(source.url) plays: \(e.snapshot.value)", file: file, line: line) { e.snapshot.value.state == .playing && e.snapshot.value.videoWidth > 0 }
     }
@@ -66,7 +67,7 @@ final class MpvTests: XCTestCase {
         } }
         return total / (16 * 9 * 3)
     }
-    private func still(_ e: MpvEngine, at ms: Int64, matching reference: String, file: StaticString = #filePath, line: UInt = #line) {
+    private func still(_ e: MpvPlayerEngine, at ms: Int64, matching reference: String, file: StaticString = #filePath, line: UInt = #line) {
         e.seek(toMs: ms)
         wait("the frame at \(ms) ms is ffmpeg's: off by \(e.frame().map { difference($0, reference) } ?? -1)", file: file, line: line) {
             e.frame().map { difference($0, reference) < 6 } == true
@@ -212,7 +213,7 @@ final class MpvTests: XCTestCase {
     }
 
     func testAPoolOfPlayers() {
-        let pool = VideoPlayerPool(limit: 2) { MpvEngine(options: PlayerOptions(loops: true, muted: true), mpvOptions: ["ao": "null"]) }
+        let pool = VideoPlayerPool(limit: 2) { MpvPlayerEngine(options: PlayerOptions(loops: true, muted: true), mpvOptions: ["ao": "null"]) }
         let a = pool.take(MediaSource(media("h264.mkv"))), b = pool.take(MediaSource(media("hevc.mkv"))), c = pool.take(MediaSource(media("av1.mkv")))
         XCTAssertNil(c.player.value)
         wait("both play") { [a, b].allSatisfy { $0.player.value?.snapshot.value.state == .playing } }
@@ -225,7 +226,7 @@ final class MpvTests: XCTestCase {
 
     /// The surface in a composition, drawn by Skia. The picture goes to VIDEO_SHOT, to be looked at.
     func testTheSurfaceDrawsThePicture() throws {
-        var engine: MpvEngine?
+        var engine: MpvPlayerEngine?
         let e = player()
         engine = e
         defer { e.release() }

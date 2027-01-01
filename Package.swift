@@ -17,6 +17,8 @@ let package = Package(
         .library(name: "SwiftMultiplatformVideo", targets: ["SwiftMultiplatformVideo"]),
         // The controls for a television's remote, in Android TV's Material. Import it beside SwiftMultiplatformVideo.
         .library(name: "SwiftMultiplatformVideoTv", targets: ["SwiftMultiplatformVideoTv"]),
+        // Linux's players, over the libmpv the user or the app brings. Import it beside SwiftMultiplatformVideo.
+        .library(name: "SwiftMultiplatformVideoMpv", targets: ["SwiftMultiplatformVideoMpv"]),
     ],
     dependencies: [library("swift-multiplatform"), library("swift-multiplatform-player")],
     targets: [
@@ -24,6 +26,9 @@ let package = Package(
             core("SwiftMultiplatform"), core("SwiftMultiplatformRuntime"),
             // For its Kotlin half with Media3, which both players use.
             .product(name: "SwiftMultiplatformPlayer", package: "swift-multiplatform-player", condition: .when(platforms: [.android])),
+        ]),
+        .target(name: "SwiftMultiplatformVideoMpv", dependencies: [
+            "SwiftMultiplatformVideo", core("SwiftMultiplatform"), core("SwiftMultiplatformRuntime"),
             // libmpv's types only; a Mac has them for the tests.
             .target(name: "CMpv", condition: .when(platforms: [.linux, .macOS])),
         ], linkerSettings: [.linkedLibrary("dl", .when(platforms: [.linux]))]),
@@ -31,7 +36,7 @@ let package = Package(
         .target(name: "CMpv"),
         .target(name: "SwiftMultiplatformVideoTv", dependencies: ["SwiftMultiplatformVideo", core("SwiftMultiplatformTvMaterial"), core("SwiftMultiplatformRuntime")]),
         .testTarget(name: "SwiftMultiplatformVideoTvTests", dependencies: ["SwiftMultiplatformVideoTv", "SwiftMultiplatformVideo"]),
-        .testTarget(name: "SwiftMultiplatformVideoTests", dependencies: ["SwiftMultiplatformVideo", core("SwiftMultiplatform"), core("SwiftMultiplatformRuntime"),
+        .testTarget(name: "SwiftMultiplatformVideoTests", dependencies: ["SwiftMultiplatformVideo", "SwiftMultiplatformVideoMpv", core("SwiftMultiplatform"), core("SwiftMultiplatformRuntime"),
                                                                         .target(name: "CMpv", condition: .when(platforms: [.linux, .macOS]))],
                     resources: [.copy("Media")]),
     ],
@@ -63,7 +68,7 @@ if isWeb {
         // What every platform shares, and the web's player over the `WebMediaDriver` interface. No JavaScript.
         .target(name: "SwiftMultiplatformVideo", dependencies: [core("SwiftMultiplatformRuntime"), web("SwiftMultiplatformWeb")],
                 exclude: ["AetherPlayerEngine.apple.swift", "AVPlayerEngine.apple.swift", "DeviceMedia.swift", "ExoPlayerEngine.android.swift",
-                          "MpvAPI.swift", "MpvEngine.swift", "MpvLibrary.swift", "MpvSession.swift", "PlaybackStatsLogic.swift", "PlayerControls.swift", "PlayerIcons.swift",
+                          "PlaybackStatsLogic.swift", "PlayerControls.swift", "PlayerIcons.swift",
                           "PlayerParts.apple.swift", "PlayerParts.material.swift", "Subtitles.swift", "VideoSurface.android.swift",
                           "VideoSurface.apple.swift", "VideoSurface.linux.swift"]),
         .target(name: "SwiftMultiplatformVideoBrowser", dependencies: ["SwiftMultiplatformVideo", core("SwiftMultiplatformRuntime"),

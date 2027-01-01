@@ -1,5 +1,6 @@
 import XCTest
 @testable import SwiftMultiplatformVideo
+@testable import SwiftMultiplatformVideoMpv
 
 /// What the native players' readings mean, and the pauses by one rule: made-up readings, on every machine.
 final class PlaybackStatsTests: XCTestCase {

@@ -18,6 +18,7 @@
 import XCTest
 import SwiftMultiplatformRuntime
 @testable import SwiftMultiplatformVideo
+@testable import SwiftMultiplatformVideoMpv
 
 private final class FakeMpv: MpvClient {
     func watchStats(_ on: Bool) { statsAsked.append(on) }
@@ -34,12 +35,12 @@ private final class FakeMpv: MpvClient {
 }
 
 final class MpvEventTests: XCTestCase {
-    private var mpv: FakeMpv!, link: MpvLink!, engine: MpvEngine!
+    private var mpv: FakeMpv!, link: MpvLink!, engine: MpvPlayerEngine!
     private var posts: [() -> Void] = [], options: [String: String] = [:]
 
     private func make(_ player: PlayerOptions = PlayerOptions()) {
         mpv = FakeMpv()
-        engine = MpvEngine(options: player, post: { [unowned self] in posts.append($0) },
+        engine = MpvPlayerEngine(options: player, post: { [unowned self] in posts.append($0) },
                            client: { [unowned self] in link = $0; options = $1; return mpv })
     }
     /// The main thread takes what was posted to it.

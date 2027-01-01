@@ -13,7 +13,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-// Modified for SwiftMultiplatform: Linux plays with libmpv; its frames are drawn into the composition by Skia.
+// Modified for SwiftMultiplatform: on Linux a player's frames are drawn into the composition by Skia. The player is
+// libmpv's, in SwiftMultiplatformVideoMpv.
 #if os(Linux)
 import SwiftMultiplatformFoundation
 import SwiftMultiplatform
@@ -34,8 +35,8 @@ private final class FrameImage {
 /// The engine's picture. Unlike on the phones it is part of the composition: it can be faded, turned and clipped like anything else.
 public func VideoSurface(engine: any VideoPlayerEngine, modifier: Modifier = .empty, contentMode: VideoContentMode = .fit,
                          file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) {
-    let player = engine as? MpvEngine
-    let cache = remember(player.map(ObjectIdentifier.init), file: file, line: line, column: column) { FrameImage() }
+    let player = engine as? any FrameVideoEngine
+    let cache = remember(player.map { ObjectIdentifier($0) }, file: file, line: line, column: column) { FrameImage() }
     Canvas(modifier.clipToBounds().background(Color(0xFF000000)), file: file, line: line, column: column &+ 1) { scope in
         guard let player, player.frames.value > 0 else { return }
         player.setSurfaceSize(width: Int(scope.size.width * scope.density), height: Int(scope.size.height * scope.density))
@@ -44,22 +45,6 @@ public func VideoSurface(engine: any VideoPlayerEngine, modifier: Modifier = .em
         scope.drawImage(image, srcOffset: .zero, srcSize: CGSize(width: f.width, height: f.height),
                         dstOffset: CGPoint(x: v.x, y: v.y), dstSize: CGSize(width: v.width, height: v.height))
     }
-}
-
-/// A player that lives as long as the place in the composition that asks for it.
-public func rememberVideoPlayer(options: PlayerOptions = PlayerOptions(), file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> any VideoPlayerEngine {
-    let engine = remember(AnyHashable(options), file: file, line: line, column: column) { MpvEngine(options: options) }
-    DisposableEffect(ObjectIdentifier(engine), file: file, line: line, column: column &+ 1) { return { engine.release() } }
-    return engine
-}
-
-/// Players for the videos of a list, released with the place in the composition that asks for them. For rows that play by themselves:
-/// `PlayerOptions(loops: true, muted: true)`.
-public func rememberVideoPlayerPool(limit: Int = 6, options: PlayerOptions = PlayerOptions(loops: true, muted: true),
-                                    file: StaticString = #fileID, line: UInt = #line, column: UInt = #column) -> VideoPlayerPool {
-    let pool = remember(limit, AnyHashable(options), file: file, line: line, column: column) { VideoPlayerPool(limit: limit) { MpvEngine(options: options) } }
-    DisposableEffect(ObjectIdentifier(pool), file: file, line: line, column: column &+ 1) { return { pool.release() } }
-    return pool
 }
 
 /// For a cue that is a picture. (mpv draws its own into the video.)

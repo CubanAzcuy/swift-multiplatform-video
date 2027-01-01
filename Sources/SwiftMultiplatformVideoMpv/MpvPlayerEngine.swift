@@ -26,13 +26,7 @@ import Android
 import Darwin
 #endif
 import SwiftMultiplatformRuntime
-
-/// A decoded picture: `width * height * 4` bytes, red green blue and an unused 255.
-public struct VideoFrame: Sendable {
-    public let serial: Int
-    public let width: Int, height: Int
-    public let rgba: [UInt8]
-}
+@_exported import SwiftMultiplatformVideo
 
 /// What the engine asks of mpv. None of it may wait for mpv.
 protocol MpvClient: AnyObject {
@@ -97,9 +91,8 @@ final class MpvLink: @unchecked Sendable {
     }
 }
 
-public final class MpvEngine: VideoPlayerEngine {
+public final class MpvPlayerEngine: FrameVideoEngine {
     public let snapshot = mutableStateOf(PlaybackSnapshot())
-    /// Counts the pictures: a surface that reads it is drawn again for each.
     public let frames = mutableStateOf(0)
     private let link: MpvLink
     private(set) var client: (any MpvClient)?
@@ -173,8 +166,6 @@ public final class MpvEngine: VideoPlayerEngine {
 
     // MARK: The picture
 
-    /// The pixels of the surface that shows the picture: frames are not rendered larger than that.
     public func setSurfaceSize(width: Int, height: Int) { client?.setSurface(width, height) }
-    /// The newest picture, or nil before the first one.
     public func frame() -> VideoFrame? { client?.frame() }
 }

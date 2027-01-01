@@ -27,8 +27,9 @@ import Darwin
 import SwiftMultiplatform
 #endif
 import SwiftMultiplatformRuntime
+import SwiftMultiplatformVideo
 
-public extension MpvEngine {
+public extension MpvPlayerEngine {
     /// Whether libmpv is there to be loaded. Without it a player is `failed` from the start.
     static var isAvailable: Bool { MpvAPI.shared != nil }
     static var unavailable: String { "libmpv is not installed (\(MpvAPI.libraryName))." }

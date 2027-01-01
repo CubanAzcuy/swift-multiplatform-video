@@ -33,7 +33,8 @@ public struct MediaSource: Hashable, Sendable {
     }
 }
 /// Which player is to play it. `.native` is the platform's own backend (AetherEngine on iPhone, iPad and Apple TV, AVPlayer on
-/// Mac Catalyst, Media3 on Android), which is also what `.auto` takes today. `.mpv` is libmpv, which is not here yet.
+/// Mac Catalyst, Media3 on Android), which is also what `.auto` takes today. `.mpv` is libmpv: on Linux the only
+/// player (`SwiftMultiplatformVideoMpv`), elsewhere not here yet.
 public enum PlayerBackendPreference: Int, Hashable, Sendable {
     case auto, native, mpv
     public static let mpvUnavailable = "libmpv is not available yet."
@@ -186,8 +187,8 @@ public enum PointerUse: String, Sendable { case none, moving, still }
 
 public enum VideoContentMode: Int, Sendable { case fit, fill, stretch }
 
-/// One player. Android has Media3's ExoPlayer, iPhone, iPad and Apple TV AetherEngine, Mac Catalyst AVPlayer; libmpv is to come
-/// for Linux and Windows.
+/// One player. Android has Media3's ExoPlayer, iPhone, iPad and Apple TV AetherEngine, Mac Catalyst AVPlayer, Linux libmpv
+/// (`SwiftMultiplatformVideoMpv`); Windows is to come.
 /// All calls are for the main thread.
 public protocol VideoPlayerEngine: AnyObject {
     /// Observable: a composable that reads it is composed again when it changes.

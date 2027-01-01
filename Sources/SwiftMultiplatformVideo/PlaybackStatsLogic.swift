@@ -2,9 +2,10 @@
 // that it is tested on every machine with made-up readings. A web page does this in page/video.js.
 
 /// Playback stopped by itself: the same rule as the web's. A stall counts once playback has run, not in the moment after a seek.
-struct PlaybackPauseLog {
+package struct PlaybackPauseLog {
     static let settleSeconds = 3.0, kept = 50, readingsKept = 6, secondsBetweenReadings = 1.0
-    private(set) var pauses: [PlaybackPause] = []
+    package private(set) var pauses: [PlaybackPause] = []
+    package init() {}
     private var ran = false, soughtAt = -Double.infinity, beganAt: Double?
     /// The last few readings of what was loaded ahead, one a second: the oldest is what a pause says it had before.
     private var aheads: [Double] = [], readAt = -Double.infinity
@@ -15,16 +16,16 @@ struct PlaybackPauseLog {
     static func waitedFor(ahead: Double) -> PlaybackWait { ahead >= 1 ? .decoder : .data }
 
     /// Another source: its start is no pause. Those of the sources before stay.
-    mutating func opened(now: Double) {
+    package mutating func opened(now: Double) {
         end(now: now)
         ran = false; aheads = []; lastPosition = nil; soughtAt = -.infinity
     }
-    mutating func sought(now: Double) {
+    package mutating func sought(now: Double) {
         end(now: now)
         soughtAt = now; lastPosition = nil
     }
     /// `position` and `ahead` in seconds; `now` on any clock that only goes forward.
-    mutating func follow(_ state: PlaybackState, position: Double, ahead: Double, now: Double) {
+    package mutating func follow(_ state: PlaybackState, position: Double, ahead: Double, now: Double) {
         // A seek that didn't come through `sought`, from the system's own controls: the place jumps.
         if let lastPosition, position < lastPosition - 1 || position - lastPosition > (now - lastAt) * 4 + 3 { sought(now: now) }
         lastPosition = position; lastAt = now
@@ -53,23 +54,23 @@ struct PlaybackPauseLog {
     }
 }
 
-enum StatsNumber {
+package enum StatsNumber {
     /// `Int` has 32 bits on some televisions: a number too large stays at the largest.
-    static func whole(_ value: Double) -> Int {
+    package static func whole(_ value: Double) -> Int {
         guard value.isFinite else { return 0 }
         return value >= Double(Int.max) ? Int.max : value <= Double(Int.min) ? Int.min : Int(value.rounded())
     }
     /// nil for "not known": absent, not a number, or not above zero.
-    static func positive(_ value: Double?) -> Int? { value.flatMap { $0.isFinite && $0 >= 0.5 ? whole($0) : nil } }
+    package static func positive(_ value: Double?) -> Int? { value.flatMap { $0.isFinite && $0 >= 0.5 ? whole($0) : nil } }
     /// nil for absent or below zero; zero is a count.
     static func count(_ value: Double?) -> Int? { value.flatMap { $0.isFinite && $0 >= 0 ? whole($0) : nil } }
-    static func name(_ text: String?) -> String? {
+    package static func name(_ text: String?) -> String? {
         guard let text else { return nil }
         let trimmed = String(text.drop { $0 == " " }.reversed().drop { $0 == " " }.reversed())
         return trimmed.isEmpty ? nil : trimmed
     }
     /// A decoder's name with its kind, as long as both fit a line of 40; else the kind alone.
-    static func decoder(_ name: String?, hardware: Bool?) -> String? {
+    package static func decoder(_ name: String?, hardware: Bool?) -> String? {
         let kind = hardware.map { $0 ? "hardware" : "software" }
         guard let name = self.name(name) else { return kind }
         guard let kind else { return name }
@@ -80,7 +81,7 @@ enum StatsNumber {
 
 /// What every player knows, from its snapshot.
 extension PlaybackStats {
-    static func of(_ snapshot: PlaybackSnapshot, pauses: [PlaybackPause]) -> PlaybackStats {
+    package static func of(_ snapshot: PlaybackSnapshot, pauses: [PlaybackPause]) -> PlaybackStats {
         var stats = PlaybackStats()
         stats.width = snapshot.videoWidth; stats.height = snapshot.videoHeight
         stats.loadedSeconds = max(0, Double(snapshot.bufferedMs - snapshot.positionMs) / 1000)
@@ -180,31 +181,6 @@ struct AetherReading {
         stats.bitrate = StatsNumber.positive(Double(sourceBitrate)) ?? StatsNumber.positive(averageMbps.map { $0 * 1_000_000 }) ?? 0
         stats.arrivalBitrate = StatsNumber.positive(throughputMbps.map { $0 * 1_000_000 })
         stats.droppedFrames = droppedFrames.flatMap { $0 >= 0 ? $0 : nil }
-        return stats
-    }
-}
-
-/// mpv's properties that are only asked for while someone watches.
-struct MpvStatsReading: Equatable {
-    static let properties = ["demuxer-cache-duration", "cache-speed", "frame-drop-count", "decoder-frame-drop-count", "video-format", "audio-codec-name",
-                             "hwdec-current", "estimated-vf-fps"]
-    var cacheSeconds: Double?, bytesPerSecond: Double?, droppedFrames: Int?, decoderDroppedFrames: Int?
-    var videoCodec: String?, audioCodec: String?, hardwareDecoder: String?, framesPerSecond: Double?
-
-    /// mpv says "no" when it decodes in software.
-    static func decoder(_ hardwareDecoder: String?) -> String? {
-        guard let name = StatsNumber.name(hardwareDecoder) else { return nil }
-        return name == "no" ? "software" : StatsNumber.decoder(name, hardware: true)
-    }
-    func stats(base: PlaybackStats) -> PlaybackStats {
-        var stats = base
-        if let cacheSeconds, cacheSeconds >= 0 { stats.loadedSeconds = cacheSeconds }
-        stats.arrivalBitrate = StatsNumber.positive(bytesPerSecond.map { $0 * 8 })
-        if droppedFrames != nil || decoderDroppedFrames != nil { stats.droppedFrames = (droppedFrames ?? 0) + (decoderDroppedFrames ?? 0) }
-        stats.videoCodec = StatsNumber.name(videoCodec)
-        stats.audioCodec = StatsNumber.name(audioCodec)
-        stats.decoder = Self.decoder(hardwareDecoder)
-        stats.framesPerSecond = framesPerSecond.flatMap { $0 > 0 ? $0 : nil }
         return stats
     }
 }

@@ -16,6 +16,7 @@
 // Modified for SwiftMultiplatform: what mpv's events mean for the shared contract, and which commands it gets. No libmpv here, so that it is
 // tested on every machine with made-up events.
 import SwiftMultiplatformRuntime
+import SwiftMultiplatformVideo
 
 /// A track as mpv lists it.
 struct MpvTrack: Equatable {

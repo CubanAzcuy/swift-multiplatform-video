@@ -20,6 +20,7 @@ import Foundation
 import XCTest
 import SwiftMultiplatformRuntime
 @testable import SwiftMultiplatformVideo
+@testable import SwiftMultiplatformVideoMpv
 
 /// What the table's functions do. They are C functions and capture nothing, so it is the one in `current`.
 private final class FakeLibmpv: @unchecked Sendable {
@@ -128,12 +129,12 @@ private final class FakeLibmpv: @unchecked Sendable {
 }
 
 final class MpvLibraryTests: XCTestCase {
-    private var fake: FakeLibmpv!, engine: MpvEngine!
+    private var fake: FakeLibmpv!, engine: MpvPlayerEngine!
 
     override func setUp() {
         fake = FakeLibmpv()
         FakeLibmpv.current = fake
-        engine = MpvEngine(options: PlayerOptions(), api: FakeLibmpv.table)
+        engine = MpvPlayerEngine(options: PlayerOptions(), api: FakeLibmpv.table)
     }
     /// Both threads end before the next test takes `current`.
     override func tearDown() {
@@ -189,10 +190,10 @@ final class MpvMissingTests: XCTestCase {
     }
 
     func testWithoutLibmpvThePlayerSaysSo() {
-        let e = MpvEngine(options: PlayerOptions(), api: nil)
-        XCTAssertEqual(e.snapshot.value.state, .failed(MpvEngine.unavailable))
+        let e = MpvPlayerEngine(options: PlayerOptions(), api: nil)
+        XCTAssertEqual(e.snapshot.value.state, .failed(MpvPlayerEngine.unavailable))
         e.open(MediaSource("/a.mkv")); e.play(); e.seek(toMs: 5)
-        XCTAssertEqual(e.snapshot.value.state, .failed(MpvEngine.unavailable))
+        XCTAssertEqual(e.snapshot.value.state, .failed(MpvPlayerEngine.unavailable))
         e.release()
     }
 }
