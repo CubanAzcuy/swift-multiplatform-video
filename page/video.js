@@ -392,7 +392,8 @@ class Player {
     return loadedAhead(ranges, v.currentTime);
   }
 
-  // Run dry while playing. Three times a minute, and not for want of the server's work, is what asks for less.
+  // Run dry while playing. Three times a minute is what asks for less: of the network, or of the server when it is the one that
+  // is late (a server converting the picture slower than it plays keeps up with a smaller picture).
   ranDry() {
     const v = this.video, now = performance.now();
     // The moment after a seek is no sign of anything.
@@ -404,9 +405,9 @@ class Player {
     if (ahead >= 1) return;
     this.stalls.push(now);
     this.say("stalled");
-    if (blame(this.samples) !== "server" && repeatedStalls(this.stalls, now, this.askedForLess)) {
+    if (repeatedStalls(this.stalls, now, this.askedForLess)) {
       this.askedForLess = now;
-      this.emit("trouble", "network");
+      this.emit("trouble", blame(this.samples));
     }
     this.report();
   }
