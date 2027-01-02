@@ -1,0 +1,6 @@
+Sources/SwiftMultiplatformVideoTv/TvPlayerControls.swift:ModifierWithoutDefault:'Buffering': give modifier a default, = .empty
+Sources/SwiftMultiplatformVideoTv/TvPlayerControls.swift:ModifierWithoutDefault:'Captions': give modifier a default, = .empty
+Sources/SwiftMultiplatformVideoTv/TvPlayerControls.swift:ModifierWithoutDefault:'Controls': give modifier a default, = .empty
+Sources/SwiftMultiplatformVideoTv/TvPlayerControls.swift:ModifierWithoutDefault:'Panel': give modifier a default, = .empty
+Sources/SwiftMultiplatformVideoTv/TvPlayerControls.swift:ParameterOrder:'TvPlayerControls': modifier should be the first optional parameter
+Sources/SwiftMultiplatformVideoTv/TvPlayerControls.swift:ParameterOrder:'TvVideoPlayer': modifier should be the first optional parameter
