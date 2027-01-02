@@ -8,7 +8,12 @@ const videos = () => [...host.querySelectorAll("video")];
 const shown = () => videos().filter((v) => v.style.visibility !== "hidden").at(-1);
 
 let waits = 0, last = null, said = [];
-const failures = [];
+const failures = [], messages = [];
+const info = console.info;
+console.info = (...words) => {
+  messages.push(words.join(" "));
+  info(...words);
+};
 const check = (ok, what) => ok || failures.push(what);
 
 // `waiting` of the element that shows; the one being made ready may wait as it likes.
@@ -73,9 +78,13 @@ async function run() {
 
   await watch("HLS to a file", () => player.switchTo("/film.mp4", [], [], false), switched(480));
 
-  await watch("one that is not there", () => player.switchTo("/gone/master.m3u8", [], [], true),
-    () => videos().length === 1);
-  check(shown().videoWidth === 480, "the old stream goes on when the new one can't be had");
+  // The first ask for this one is refused: the switch is given up, and it is opened in the plain way where the picture was.
+  const before = shown().currentTime;
+  player.switchTo("/once/master.m3u8", [], [], true);
+  await until("the plain open after a switch given up", switched(320));
+  await until("it to play on", () => shown().currentTime > before + 1);
+  check(messages.some((line) => line.includes("switch given up, opening")), "giving up is said");
+  check(shown().currentTime < before + 15, `it opened where the picture was, not at ${shown().currentTime} after ${before}`);
 
   await watch("settings", async () => {
     player.setSpeed(1.5);
@@ -99,6 +108,10 @@ async function run() {
   check(shown().videoWidth === 160 && shown().paused, "a paused picture is left as it is");
   player.play();
   await until("the switch after a pause", switched(320));
+
+  // One that is not there at all fails as any open does: what plays is never other than what was asked for.
+  player.switchTo("/gone/master.m3u8", [], [], true);
+  await until("the failure", () => said.includes("failed"));
 
   player.release();
   await sleep(500);

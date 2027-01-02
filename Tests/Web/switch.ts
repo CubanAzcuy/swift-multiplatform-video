@@ -29,8 +29,18 @@ const pages: Record<string, string> = {
   "/video.js": "page/video.js", "/pgs.js": "page/pgs.js", "/hls.min.js": "page/hls.min.js", "/hls.worker.js": "page/hls.worker.js",
 };
 
+// "/once" is "/b" that refuses the first ask.
+let refused = false;
+
 const server = Deno.serve({ hostname: "127.0.0.1", port: 0, onListen: () => {} }, async (request) => {
-  const path = new URL(request.url).pathname;
+  let path = new URL(request.url).pathname;
+  if (path.startsWith("/once/")) {
+    if (!refused) {
+      refused = true;
+      return new Response("no", { status: 404 });
+    }
+    path = path.replace("/once/", "/b/");
+  }
   let bytes: Uint8Array<ArrayBuffer>;
   try {
     bytes = await Deno.readFile(pages[path] ? `${root}${pages[path]}` : `${clips}${path}`);

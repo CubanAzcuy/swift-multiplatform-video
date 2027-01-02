@@ -304,6 +304,8 @@ class Player {
     // The stream being made ready to take over, and the picked subtitle of the stream's own.
     this.next = null;
     this.textIndex = -1;
+    // The tracks to pick again on a stream opened in place of a switch.
+    this.restore = null;
     this.toldRoomAt = -Infinity;
     this.fit = "contain";
     const video = this.video = makeVideo();
@@ -529,13 +531,17 @@ class Player {
     }
   }
 
-  open(url, names, values, isHls, startMs) {
+  // `kept`: the tracks of a stream this one takes the place of; its subtitle file stays too.
+  open(url, names, values, isHls, startMs, kept = null) {
     const speed = this.speed;
     this.source = null;
     this.stop();
-    this.texts.abort();
-    this.texts = new AbortController();
-    this.dropPictures();
+    if (!kept) {
+      this.texts.abort();
+      this.texts = new AbortController();
+      this.dropPictures();
+    }
+    this.restore = kept && { ...kept };
     this.source = makeSource(url, names, values);
     this.start = startMs / 1000;
     this.started = false;
@@ -547,7 +553,7 @@ class Player {
     this.stalls = [];
     this.samples = [];
     this.soughtAt = 0;
-    this.textIndex = -1;
+    this.textIndex = kept?.text ?? -1;
     this.openedAt = performance.now();
     this.loadingMs = this.firstPictureMs = undefined;
     this.aheads = [];
@@ -628,6 +634,18 @@ class Player {
     hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, tell((h) => this.tellAudio(h)));
     hls.on(Hls.Events.AUDIO_TRACK_SWITCHED, tell((h) => this.tellAudio(h)));
     hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, tell((h) => this.tellText(h)));
+    hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, tell((h) => {
+      const index = this.restore?.audio ?? -1;
+      if (index < 0) return;
+      this.restore.audio = -1;
+      if (index < h.audioTracks.length && index !== h.audioTrack) h.audioTrack = index;
+    }));
+    hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, tell(() => {
+      const index = this.restore?.text ?? -1;
+      if (index < 0) return;
+      this.emit("cues", []);
+      this.selectSubtitle(index);
+    }));
     return hls;
   }
 
@@ -649,6 +667,18 @@ class Player {
     if (index >= 0 && index < hls.audioTracks.length && index !== hls.audioTrack) hls.audioTrack = index;
   }
 
+  // A switch that can't be made ready is opened in the plain way, at the place the picture is: a short wait, but what plays
+  // is then what was asked for.
+  openInstead(wanted) {
+    this.say("switch given up, opening");
+    const v = this.video, playing = this.wanted;
+    // At its end there is nothing left to open.
+    if (v.ended) return;
+    const kept = { audio: this.hls?.audioTrack ?? -1, text: this.textIndex };
+    this.open(wanted.url, wanted.names, wanted.values, wanted.isHls, Math.round(v.currentTime * 1000), kept);
+    if (!playing) this.pause();
+  }
+
   // Goes over to another stream of the same film without a pause: it is loaded out of sight, beyond where the picture is,
   // and takes over when the picture gets there. Where nothing shows yet it is simply opened there.
   switchTo(url, names, values, isHls) {
@@ -666,7 +696,7 @@ class Player {
   prepare(wanted) {
     const source = makeSource(wanted.url, wanted.names, wanted.values);
     const hlsWanted = wanted.isHls && Hls.isSupported();
-    if (!hlsWanted && wanted.isHls && source.headers.length) return this.say("switch given up");
+    if (!hlsWanted && wanted.isHls && source.headers.length) return this.openInstead(wanted);
     const old = this.video, video = makeVideo();
     video.muted = true;
     // Under the one that shows, out of sight.
@@ -833,9 +863,10 @@ class Player {
   }
 
   giveUp() {
-    if (!this.next) return;
+    const wanted = this.next?.wanted;
+    if (!wanted) return;
     this.dropNext();
-    this.say("switch given up");
+    this.openInstead(wanted);
   }
 
   recoverMedia() {
@@ -908,6 +939,7 @@ class Player {
 
   selectAudio(index) {
     if (!this.hls) return;
+    if (this.restore) this.restore.audio = -1;
     this.hls.audioTrack = index;
     this.prepareAgain();
   }
@@ -916,6 +948,7 @@ class Player {
     const hls = this.hls;
     this.unwatchCues();
     this.textIndex = index;
+    if (this.restore) this.restore.text = -1;
     if (!hls) return;
     hls.subtitleTrack = index;
     if (index < 0) return;

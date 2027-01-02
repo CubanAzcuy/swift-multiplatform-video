@@ -72,7 +72,7 @@ public protocol WebMediaDriver: AnyObject {
     var onEvent: ((WebMediaEvent) -> Void)? { get set }
     func open(_ media: WebMedia)
     /// Goes over to `media` where the picture is when it takes over, loading it out of sight first; `startMs` is not used.
-    /// One that can't be had is given up on, and what plays goes on.
+    /// One that can't be made ready that way is opened as `open` does, at the place the picture is.
     func switchTo(_ media: WebMedia)
     func play()
     func pause()
